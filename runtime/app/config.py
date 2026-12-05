@@ -35,3 +35,4 @@ PIPER_DIR = MODELS_DIR / "piper"
 
 # Live avatar service (FlashHead). Empty = voice-only calls.
 AVATAR_URL = _env("AVATAR_URL", "ws://avatar:7880/ws")
+TTS_URL = _env("TTS_URL", "")  # natural voice service (Qwen3-TTS), e.g. http://tts:7890

@@ -239,6 +239,10 @@ languages:
   - es-MX
 stt_language: es
 voice:
+  # Natural voice (Qwen3-TTS), designed from this description; es/en below are the fallback.
+  designed:
+    id: profesor-fiscal
+    description: "A 60-year-old Mexican law professor from Puebla. Deep, calm, mature voice with a slight rasp; measured, unhurried pace, warm but authoritative, like a seasoned university lecturer. Central Mexican Spanish accent."
   es:
     engine: kokoro
     id: em_alex

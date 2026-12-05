@@ -208,6 +208,10 @@ languages:
   - en
 stt_language: auto
 voice:
+  # Natural voice (Qwen3-TTS), designed from this description; es/en below are the fallback.
+  designed:
+    id: sobrecargo-instructor
+    description: "A 38-year-old Mexican man from Guadalajara, airline cabin crew instructor. Clear, confident, polished mid-range voice; courteous and professional, crisp diction, steady pace, Mexican Spanish accent."
   es:
     engine: kokoro
     id: em_alex

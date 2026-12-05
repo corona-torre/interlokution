@@ -48,6 +48,10 @@ class Profile:
     turn_close: str = ""
     scope: str = "role"  # "role": limited to its role; "general": everyday conversation
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
+    # Natural designed voice (Qwen3-TTS, data/voices/<id>.wav): one voice for every language.
+    # The Kokoro/Piper voices above stay as the fallback.
+    designed_voice: str = ""
+    voice_description: str = ""
 
     @property
     def face(self) -> str | None:
@@ -65,6 +69,7 @@ class Profile:
             "allowed_langs": self.allowed_langs,
             "perception": self.perception,
             "face": self.face,
+            "natural_voice": bool(self.designed_voice),
         }
 
 
@@ -149,6 +154,14 @@ def parse_profile(data: dict[str, Any], pid: str) -> Profile:
     for key in ("es", "en"):
         if key in voices_raw:
             voices[key] = _voice(voices_raw[key], f"{where} voice.{key}")
+    designed = voices_raw.get("designed") or {}
+    designed_id = ""
+    if designed:
+        if not isinstance(designed, dict):
+            raise ProfileError(f"{where}: voice.designed must be a mapping with id and description")
+        designed_id = str(designed.get("id") or pid).strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", designed_id):
+            raise ProfileError(f"{where}: voice.designed.id must be lowercase letters, digits and dashes")
     needed = {"es" if lang == "es-MX" else "en" for lang in allowed}
     missing = needed - voices.keys()
     if missing:
@@ -175,6 +188,7 @@ def parse_profile(data: dict[str, Any], pid: str) -> Profile:
             str(data.get("session", {}).get("objective", "")),
             str(data.get("context", "")),
             *map(str, data.get("tactics", [])),
+            str(designed.get("description", "")) if isinstance(designed, dict) else "",
         ]
     )
     hits = check_identity_policy(free_text)
@@ -210,6 +224,8 @@ def parse_profile(data: dict[str, Any], pid: str) -> Profile:
         scope="general" if data.get("scope") == "general" else "role",
         perception=bool(data.get("camera", {}).get("perception", True)),
         raw=data,
+        designed_voice=designed_id,
+        voice_description=str(designed.get("description", "")).strip() if designed else "",
     )
 
 

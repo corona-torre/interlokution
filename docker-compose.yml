@@ -19,7 +19,9 @@ services:
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: q8_0     # halves KV-cache VRAM
       OLLAMA_MODELS: /models/ollama/models
-      OLLAMA_CONTEXT_LENGTH: "16384" # default 4096 is too small: the profile prompt alone is ~3k tokens
+      # 8192: the profile prompt is ~3k tokens; in a very long call Ollama drops the oldest turns
+      # (never the system prompt). 16384 left no room for the natural voice on a 12 GB card.
+      OLLAMA_CONTEXT_LENGTH: "8192"
     volumes:
       - avatar-models:/models
 
@@ -63,7 +65,7 @@ services:
       - "3478:3478/tcp"
     restart: unless-stopped
 
-  # Voice pipeline: Silero VAD + Smart Turn -> Whisper -> LLM -> Kokoro/Piper.
+  # Voice pipeline: Silero VAD + Smart Turn -> Whisper -> LLM -> Qwen3-TTS (Kokoro/Piper fallback).
   runtime:
     build: ./runtime
     <<: *gpu
@@ -76,6 +78,7 @@ services:
       TURN_URL_BROWSER: turn:localhost:3478?transport=udp
       TURN_URL_SERVER: turn:turn:3478?transport=udp
       SEARCH_URL: http://search:8080/search
+      TTS_URL: http://tts:7890   # natural voice service; empty = Kokoro/Piper only
       # Voice (Kokoro) on CPU: its GPU memory grew on every long sentence and, together with the
       # LLM and the live avatar, overflowed the 12 GB card (Windows then crawls in shared memory).
       ONNX_PROVIDER: CPUExecutionProvider
@@ -125,6 +128,21 @@ services:
     environment:
       SEARXNG_BASE_URL: http://search:8080/
       SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-local-only}
+    restart: unless-stopped
+
+  # Natural voice: Qwen3-TTS (Apache-2.0) with one designed voice per avatar (data/voices/).
+  # Loads when the call page is open (after the avatar), frees the GPU after 10 min without use.
+  tts:
+    build: ./tts
+    <<: *gpu
+    environment:
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+      TORCHINDUCTOR_CACHE_DIR: /models/cache/inductor-tts  # compiled graphs survive restarts
+      TRITON_CACHE_DIR: /models/cache/triton-tts
+      TTS_IDLE_UNLOAD_SECS: "600"
+    volumes:
+      - avatar-models:/models
+      - ./data:/data           # voices/<id>.wav + .json (designed voices)
     restart: unless-stopped
 
   # Live avatar (Phase 3): FlashHead Lite streams the talking face at 25 fps to the runtime.

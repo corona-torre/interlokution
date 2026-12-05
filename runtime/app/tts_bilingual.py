@@ -1,5 +1,10 @@
 """Bilingual TTS: picks voice and engine per sentence (English / Mexican Spanish).
 
+Natural voice: when the profile has a designed voice (voice.designed) and the tts service is up,
+every sentence, in either language, is spoken by Qwen3-TTS with that one voice. Otherwise, or if
+the service fails, Kokoro/Piper speak (the switch happens only at the start of a reply, so a voice
+never changes mid-answer).
+
 Kokoro (Apache-2.0, GPU via onnxruntime-gpu when available) and Piper (voice
 es_MX-claude-high, Apache-2.0 dataset). Models are loaded once per process and
 shared by every call, so a call starts without reloading them from disk.
@@ -24,7 +29,10 @@ from loguru import logger
 from piper import PiperVoice, SynthesisConfig
 from piper.download_voices import download_voice
 
-from pipecat.frames.frames import ErrorFrame, Frame, TTSAudioRawFrame
+import aiohttp
+
+from pipecat.frames.frames import ErrorFrame, Frame, LLMFullResponseStartFrame, TTSAudioRawFrame
+from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.kokoro.tts import KOKORO_MODEL_URL, KOKORO_VOICES_URL, KokoroTTSSettings
 from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
@@ -168,11 +176,16 @@ class BilingualTTSService(TTSService):
         kokoro_dir: Path,
         piper_dir: Path,
         gender: str = "female",
+        designed_voice: str = "",
+        tts_url: str = "",
         **kwargs,
     ):
         super().__init__(
             push_start_frame=True,
             push_stop_frames=True,
+            # The natural voice returns a whole sentence at once (~1-2 s, more while the GPU is busy):
+            # don't give up on a sentence after the default 3 s without audio.
+            stop_frame_timeout_s=12.0 if designed_voice and tts_url else 3.0,
             settings=KokoroTTSSettings(model=None, voice=None, language=Language.EN, speed=1.0),
             **kwargs,
         )
@@ -189,6 +202,13 @@ class BilingualTTSService(TTSService):
         for spec in self._voices.values():
             if spec.engine == "kokoro" and spec.id not in self._kokoro.voices:
                 raise ValueError(f"Kokoro voice {spec.id!r} not found")
+        # Natural voice (Qwen3-TTS service)
+        self._designed = designed_voice if tts_url else ""
+        self._tts_url = tts_url.rstrip("/")
+        self._use_natural = False      # decided at the start of each reply
+        self._reply_start = True       # the greeting is the first reply
+        self._natural_warned = False
+        self._http: aiohttp.ClientSession | None = None
 
     def _fallback_voice(self, gender: str) -> VoiceSpec:
         # Prefer the profile's own Kokoro voice (same timbre, other pronunciation).
@@ -196,6 +216,65 @@ class BilingualTTSService(TTSService):
             if spec.engine == "kokoro":
                 return spec
         return VoiceSpec(engine="kokoro", id=_FALLBACK_KOKORO.get(gender, "af_heart"), speed=1.0)
+
+    # ---- natural voice ------------------------------------------------------------------------
+    def _session(self) -> aiohttp.ClientSession:
+        if self._http is None or self._http.closed:
+            self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
+        return self._http
+
+    async def _natural_ready(self) -> bool:
+        try:
+            async with self._session().get(f"{self._tts_url}/health", timeout=aiohttp.ClientTimeout(total=2)) as r:
+                h = await r.json()
+            if h.get("ready") and self._designed in h.get("voices", []):
+                return True
+            if h.get("state") in ("unloaded", "error"):
+                from app.natural_voice import warm_voice
+
+                warm_voice()  # after the avatar has its GPU memory
+            if not self._natural_warned:
+                self._natural_warned = True
+                why = "not designed yet" if h.get("ready") else h.get("state")
+                logger.info(f"{self}: natural voice {self._designed!r} {why}; Kokoro/Piper meanwhile")
+        except Exception as e:
+            if not self._natural_warned:
+                self._natural_warned = True
+                logger.warning(f"{self}: natural voice service unreachable ({e!r}); Kokoro/Piper")
+        return False
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        if isinstance(frame, LLMFullResponseStartFrame):
+            self._reply_start = True
+        await super().process_frame(frame, direction)
+
+    async def cleanup(self):
+        await super().cleanup()
+        if self._http and not self._http.closed:
+            await self._http.close()
+
+    async def _run_natural(self, text: str, lang: str, context_id: str) -> AsyncGenerator[Frame, None]:
+        body = {"voice": self._designed, "text": text, "lang": lang}
+        async with self._session().post(f"{self._tts_url}/speak", json=body) as r:
+            if r.status != 200:
+                raise RuntimeError(f"natural voice HTTP {r.status}: {(await r.text())[:120]}")
+            sr = int(r.headers.get("X-Sample-Rate", "24000"))
+            pcm = await r.read()
+        # 40 ms frames: the avatar lip-syncs and the transport paces them like any other TTS.
+        step = sr // 25 * 2
+        for i in range(0, len(pcm), step):
+            yield TTSAudioRawFrame(audio=pcm[i:i + step], sample_rate=sr, num_channels=1, context_id=context_id)
+
+    @staticmethod
+    def _quick_first(runs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """First sentence of a reply: speak its first clause on its own, so the voice starts sooner."""
+        if not runs:
+            return runs
+        lang, chunk = runs[0]
+        m = re.search(r"[,;:]\s+", chunk)
+        if m and len(chunk[: m.start()].split()) >= 3 and len(chunk[m.end():].split()) >= 3:
+            return [(lang, chunk[: m.end()].strip()), (lang, chunk[m.end():].strip()), *runs[1:]]
+        return runs
 
     def can_generate_metrics(self) -> bool:
         return True
@@ -223,8 +302,23 @@ class BilingualTTSService(TTSService):
             return
         base = self._base_lang(text)
         runs = split_languages(text, base)
+        first = self._reply_start
+        if first:
+            self._reply_start = False
+            if self._designed:
+                self._use_natural = await self._natural_ready()
         try:
             await self.start_tts_usage_metrics(text)
+            if self._use_natural:
+                try:
+                    for lang, chunk in (self._quick_first(runs) if first else runs):
+                        async for frame in self._run_natural(chunk, lang, context_id):
+                            await self.stop_ttfb_metrics()
+                            yield frame
+                    return
+                except Exception as e:
+                    logger.warning(f"{self}: natural voice failed ({e}); Kokoro/Piper until the next reply")
+                    self._use_natural = False  # this sentence falls through to Kokoro/Piper below
             for lang, chunk in runs:
                 spec = self._voices[lang]
                 # Phrases in the other language are usually examples to learn: say them a bit slower.

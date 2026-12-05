@@ -154,6 +154,8 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
         kokoro_dir=config.KOKORO_DIR,
         piper_dir=config.PIPER_DIR,
         gender=str(profile.identity.get("gender", "female")),
+        designed_voice=profile.designed_voice,
+        tts_url=config.TTS_URL,
         text_filters=[MarkdownTextFilter()],
     )
 

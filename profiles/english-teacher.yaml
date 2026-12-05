@@ -172,6 +172,10 @@ languages:
   - en
 stt_language: auto
 voice:
+  # Natural voice (Qwen3-TTS), designed from this description; es/en below are the fallback.
+  designed:
+    id: english-teacher
+    description: "A 40-year-old American woman from Seattle, English teacher. Bright, warm, clear voice; patient and encouraging, friendly smile in her voice, natural relaxed pace, neutral American accent."
   es:
     engine: kokoro
     id: ef_dora

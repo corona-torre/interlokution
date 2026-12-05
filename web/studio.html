@@ -104,7 +104,21 @@
 
         <div class="step">
           <h2>6 · Voz</h2>
-          <p class="hint">Solo voces sintéticas de la biblioteca: no se clonan voces de personas.
+          <div class="designed-voice">
+            <label class="row"><input type="checkbox" id="designedOn" /> <b>Voz natural diseñada</b>
+              (Qwen3-TTS): una voz única para este avatar, la misma en español e inglés</label>
+            <p class="hint">Descríbela (edad, origen, timbre, ritmo, personalidad); en inglés suele salir mejor.
+              Se crea a partir del texto: no se clona la voz de ninguna persona. Tarda ~30 s.</p>
+            <textarea id="voiceDesign" rows="3" placeholder="A 45-year-old Mexican woman from Mérida, warm low voice, calm and patient pace, friendly smile in her voice, Mexican Spanish accent."></textarea>
+            <div class="row">
+              <label class="inline">Clip de referencia en <select id="designLang"><option value="es">español</option><option value="en">inglés</option></select></label>
+              <button id="designVoice">Crear voz</button>
+              <button id="designPlay">▶ Escuchar</button>
+              <span id="designMsg" class="hint"></span>
+            </div>
+          </div>
+          <p class="hint">Voces de respaldo (Kokoro/Piper): se usan si la voz natural no está disponible.
+            Solo voces sintéticas de la biblioteca: no se clonan voces de personas.
             Si el avatar mezcla idiomas en una frase, cada parte se pronuncia con la voz de su idioma.</p>
           <label class="row"><input type="checkbox" id="voiceShared" /> Misma voz en ambos idiomas
             (solo voces Kokoro: conserva el timbre y cambia la pronunciación; ideal para profesores)</label>

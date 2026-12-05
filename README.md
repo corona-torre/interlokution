@@ -30,7 +30,7 @@ Hablas por micrófono (y opcionalmente cámara) con un personaje animado que te 
 18. [Limitaciones conocidas y hoja de ruta](#18-limitaciones-conocidas-y-hoja-de-ruta)
 19. [Licencias](#19-licencias)
 
-Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HTTP](docs/api.md) · [diseño de la memoria](docs/memoria.md) · [voces con Qwen3-TTS (experimento)](docs/voces-qwen3tts.md).
+Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HTTP](docs/api.md) · [diseño de la memoria](docs/memoria.md) · [voz natural (Qwen3-TTS)](docs/voces-qwen3tts.md).
 
 ---
 
@@ -39,9 +39,10 @@ Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HT
 | Función | Descripción |
 | --- | --- |
 | **Videollamada con avatar animado** | Rostro fotorrealista a 25 fps con labios sincronizados, parpadeo y movimiento natural de cabeza (FlashHead Lite), afinado con restauración facial (GFPGAN). |
+| **Voz natural y única por avatar** | Cada avatar tiene su propia voz diseñada a partir de una descripción (edad, origen, timbre, personalidad) con Qwen3-TTS; la misma voz habla español e inglés. Si el servicio de voz no está disponible, habla con Kokoro/Piper. |
 | **Conversación por voz natural** | Detecta cuándo terminaste de hablar, te puede interrumpir y tú a él (*barge-in*), cambia solo entre español e inglés. |
 | **Avatares de rol para entrenar** | Cada avatar es un perfil con identidad ficticia, conocimientos, método de enseñanza, tácticas, límites y estilo. |
-| **Estudio web** | Crea y edita avatares desde el navegador con plantillas, prueba voces y genera rostros ficticios con IA. |
+| **Estudio web** | Crea y edita avatares desde el navegador con plantillas, diseña su voz describiéndola, prueba voces y genera rostros ficticios con IA. |
 | **Memoria a largo plazo** | Recuerda llamadas anteriores, datos que le contaste, tu nivel, tus errores recurrentes y el plan de trabajo. Con curva de olvido y control total: ver, editar, olvidar, exportar. |
 | **Retomar o empezar de cero** | Antes de llamar eliges si continúa donde se quedaron o si la llamada empieza sin usar la memoria. |
 | **Búsqueda web local** | Si el avatar no sabe algo actual, busca en internet (metabuscador local) y responde con la información. |
@@ -74,10 +75,11 @@ flowchart LR
         RT["runtime<br/>Pipecat: VAD, turnos,<br/>Whisper, guardas,<br/>memoria, TTS"]
         LLM["llm<br/>Ollama<br/>Qwen3 4B"]
         AV["avatar<br/>FlashHead Lite<br/>+ GFPGAN"]
+        TTS["tts<br/>Qwen3-TTS<br/>(voz natural)"]
         SR["search<br/>SearXNG"]
         TURN["turn<br/>coturn"]
         FG["forge<br/>FLUX.1-schnell<br/>(rostros)"]
-        DB[("data/<br/>memory.db<br/>faces/")]
+        DB[("data/<br/>memory.db<br/>faces/ · voices/")]
         PR[("profiles/<br/>*.yaml")]
         VOL[("volumen<br/>avatar-models")]
     end
@@ -90,6 +92,9 @@ flowchart LR
     TURN <--> RT
     RT -- "OpenAI API" --> LLM
     RT <-- "WebSocket<br/>audio → frames" --> AV
+    RT -- "texto → audio" --> TTS
+    TTS --- DB
+    TTS --- VOL
     RT -- "consultas" --> SR
     SR --> NET
     RT --- DB
@@ -107,6 +112,7 @@ flowchart LR
 | `runtime` | Cerebro de la llamada: WebRTC, detección de voz y turnos, transcripción, prompt, guardas, memoria, voz sintética, puente con el avatar, API. | 7860 (depuración) | Sí (Whisper) |
 | `llm` | Servidor de modelo de lenguaje (Ollama). Se descarga el modelo la primera vez con `llm-pull`. | interno | Sí |
 | `avatar` | Genera la cara animada a partir del audio de la voz, en bloques de 24 cuadros. Se carga al abrir la página y se descarga tras 10 min sin uso. | interno | Sí |
+| `tts` | Voz natural: Qwen3-TTS con una voz diseñada por avatar (`data/voices/`). Se carga después del avatar y se descarga tras 10 min sin uso. Diseña voces nuevas desde el Estudio. | interno | Sí (~1.8 GB) |
 | `search` | Metabuscador local (SearXNG) para las búsquedas del avatar. | interno | No |
 | `turn` | Relevo WebRTC local para que el navegador de Windows llegue a los contenedores. | 3478 | No |
 | `forge` | Genera retratos ficticios con FLUX.1-schnell desde el Estudio. Libera la GPU cuando no trabaja. | interno | Sí (solo al generar) |
@@ -125,7 +131,7 @@ sequenceDiagram
     participant W as Whisper
     participant L as LLM (Ollama)
     participant G as Guardas
-    participant T as TTS (Kokoro/Piper)
+    participant T as Voz (Qwen3-TTS · respaldo Kokoro/Piper)
     participant A as avatar (FlashHead)
 
     U->>RT: audio del micrófono (WebRTC)
@@ -147,7 +153,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    O["Abres la página"] --> P["Precarga: el avatar se carga en la GPU<br/>mientras eliges contacto"]
+    O["Abres la página"] --> P["Precarga: el avatar se carga en la GPU<br/>y después la voz natural, mientras eliges contacto"]
     P --> C["Eliges contacto:<br/>Retomar llamada / Empezar de cero"]
     C --> R["Llamar: suena (tono mexicano) + cronómetro"]
     R --> S{"¿Video del avatar listo<br/>y saludo generado?"}
@@ -173,8 +179,9 @@ flowchart TD
 | **Whisper large-v3-turbo** (faster-whisper, CTranslate2 int8) | Reconocimiento de voz multilingüe de OpenAI, versión rápida. | Convierte tu voz a texto en español o inglés. | GPU |
 | **Silero VAD** | Detector de actividad de voz muy ligero. | Sabe cuándo estás hablando y cuándo hay silencio. | CPU |
 | **Smart Turn v3** | Modelo que analiza la entonación para saber si terminaste tu idea. | Evita que el avatar te interrumpa en una pausa a media frase. | CPU |
-| **Kokoro 82M** | Síntesis de voz (TTS) neuronal ligera, voces en inglés y español. | Voz del avatar. Corre en CPU para no competir por la GPU. | CPU |
-| **Piper** (`es_MX-claude-high`) | TTS rápido con voz de México. | Voz alternativa en español mexicano. | CPU |
+| **Qwen3-TTS** 0.6B Base + 1.7B VoiceDesign (Alibaba) | Síntesis de voz neuronal multilingüe que imita una voz de referencia y puede crear voces desde una descripción. | Voz natural del avatar (una voz diseñada por avatar, en español e inglés). Acelerada con caché estática y CUDA graphs (`tts/fastqwen.py`): ~3× tiempo real. | GPU (~1.8 GB; el diseño ~4.5 GB solo al crear una voz) |
+| **Kokoro 82M** | Síntesis de voz (TTS) neuronal ligera, voces en inglés y español. | Voz de respaldo (si la voz natural no está disponible). Corre en CPU. | CPU |
+| **Piper** (`es_MX-claude-high`) | TTS rápido con voz de México. | Voz de respaldo alternativa en español mexicano. | CPU |
 | **SoulX-FlashHead Lite 1.3B** | Modelo de difusión que anima una foto con audio (cabeza parlante) en tiempo real. | La cara del avatar: labios, ojos, cabeza, 25 fps a 512×512. | GPU (~5.6 GB) |
 | **wav2vec2-base-960h** | Codificador de audio de Meta. | Lo usa FlashHead para entender el audio que debe animar. | GPU |
 | **GFPGAN v1.4** | Restauración facial. | Afina ojos, dientes y piel del video (cada 2–3 cuadros, interpolando el detalle). | GPU (bf16) |
@@ -193,7 +200,7 @@ flowchart TD
 | **coturn** | Servidor TURN. | Relevo local para que WebRTC funcione con la red de Docker Desktop. |
 | **Ollama** | Servidor de LLMs locales con API compatible con OpenAI. | Sirve Qwen3; lo carga en la llamada y lo libera 10 min después. |
 | **SearXNG** | Metabuscador libre que consulta buscadores públicos sin rastreo. | Búsquedas web del avatar. |
-| **FastAPI / Uvicorn** | Framework web de Python. | API del runtime, del avatar y del forge. |
+| **FastAPI / Uvicorn** | Framework web de Python. | API del runtime, del avatar, de la voz y del forge. |
 | **SQLite** | Base de datos en un archivo. | Memoria de los avatares (`data/memory.db`). |
 | **PyTorch 2.7 + CUDA 12.8, FlashAttention 2, torch.compile** | Cómputo en GPU y optimización. | Ejecutar FlashHead con la mayor velocidad posible. |
 | **Vite + JavaScript (sin framework)** | Empaquetador y cliente web. | Interfaz de llamada y Estudio. |
@@ -218,7 +225,7 @@ flowchart TD
 Notas:
 - **Sin GPU NVIDIA no funciona**: Whisper, el LLM y el avatar necesitan CUDA. (AMD/Intel/Apple no están soportados en esta configuración.)
 - **Modo solo voz**: crea el perfil sin `look.image`, o no arranques el servicio `avatar` (ver [§7.4](#74-modo-solo-voz)).
-- En 12 GB el pico medido durante una llamada con video es **~11.4 GB**; no conviene tener otras aplicaciones que usen la GPU (juegos, editores de video, otros modelos) durante la llamada.
+- En 12 GB, con video y voz natural, la llamada usa **~11.5 GB** (para que quepa, el contexto del LLM es de 8192 tokens y la tabla de texto de la voz vive en RAM); no conviene tener otras aplicaciones que usen la GPU (juegos, editores de video, otros modelos) durante la llamada.
 - **Óptimo con 16 GB+**: cambia `LLM_MODEL` a `qwen3:8b` (o `qwen3:14b` con 24 GB) y `AVATAR_RESTORE_STRIDE=1`.
 - En Windows, asigna suficiente memoria a WSL2 (`%UserProfile%\.wslconfig`, p. ej. `memory=20GB` o más con 32 GB de RAM).
 
@@ -274,6 +281,7 @@ GFPGAN y RetinaFace (~0.5 GB) se descargan solos la primera vez que arranca el a
 ```bash
 docker compose up -d --build
 docker compose logs -f runtime     # primera vez: descarga Whisper, Kokoro y Piper
+docker compose logs -f tts         # primera vez: descarga Qwen3-TTS 0.6B y compila la aceleración
 ```
 
 | Qué se descarga solo | Tamaño aprox. |
@@ -281,10 +289,14 @@ docker compose logs -f runtime     # primera vez: descarga Whisper, Kokoro y Pip
 | Qwen3 4B (Ollama, `llm-pull`) | 2.5 GB |
 | Whisper large-v3-turbo | 1.6 GB |
 | Kokoro + voces, Piper es_MX | 0.4 GB |
+| Qwen3-TTS 0.6B Base (voz natural) | 2.5 GB |
+| Qwen3-TTS 1.7B VoiceDesign (solo al crear una voz en el Estudio) | 4.5 GB |
 | GFPGAN + RetinaFace | 0.5 GB |
 | FLUX.1-schnell (solo si usas el forge) | ~12 GB |
 
-La **primera** compilación del avatar (`torch.compile`) tarda 2–3 minutos y se guarda en caché; las siguientes cargas tardan ~50–100 s desde frío.
+La **primera** compilación del avatar (`torch.compile`) tarda 2–3 minutos y se guarda en caché; las siguientes cargas tardan ~50–100 s desde frío. La voz natural se carga después del avatar (~25–50 s).
+
+Las voces diseñadas viven en `data/voices/<id>.wav` + `.json` (no se versionan). Para los perfiles incluidos, créalas en el **Estudio** (paso 6 · Voz → *Crear voz*; la descripción ya viene en cada perfil). Mientras no existan, el avatar habla con su voz Kokoro/Piper.
 
 ### 6.5 Imágenes de los avatares de ejemplo
 
@@ -469,7 +481,9 @@ Medido con RTX 4070 12 GB, 32 GB RAM, Windows 11 + WSL2:
 
 | Métrica | Valor |
 | --- | --- |
-| Pico de VRAM en llamada con video | ~11.4 GB de 12.3 GB |
+| VRAM en llamada con video y voz natural | ~11.5 GB de 12.3 GB |
+| Voz natural (Qwen3-TTS acelerado) | ~0.34× tiempo real con la GPU libre; ~0.75× durante la llamada (avatar + LLM a la vez) |
+| Crear una voz nueva (Estudio) | ~30–50 s |
 | Avatar: generación de un bloque (24 cuadros = 0.96 s de video) | ~0.79 s con restauración cada 3 cuadros |
 | Restauración facial por rostro (GFPGAN bf16) | ~18 ms |
 | Contestar con el avatar ya cargado | ~5–7 s (incluye 4.5 s de tono mínimo) |
@@ -484,15 +498,17 @@ flowchart LR
     subgraph GPU["GPU 12 GB durante una llamada"]
         L["LLM Qwen3 4B<br/>~3–4 GB"]
         W["Whisper turbo int8<br/>~1.5 GB"]
-        A["FlashHead Lite + GFPGAN<br/>~5.6 GB"]
+        A["FlashHead Lite + GFPGAN<br/>~4.5 GB"]
+        V["Voz natural Qwen3-TTS<br/>~1.8 GB"]
     end
-    K["Kokoro TTS → CPU"]
+    K["Kokoro/Piper (respaldo) → CPU"]
     F["FLUX (forge) → solo cuando generas;<br/>descarga el LLM mientras tanto"]
 ```
 
 Ahorro de recursos fuera de la llamada:
 - El LLM se libera 10 min después de su último uso (`OLLAMA_KEEP_ALIVE`).
 - El avatar se descarga tras 10 min sin llamadas (`AVATAR_IDLE_UNLOAD_SECS`) y se vuelve a cargar al abrir la página.
+- La voz natural igual (`TTS_IDLE_UNLOAD_SECS`); se carga **después** del avatar, que necesita ~5.6 GB libres para arrancar.
 - La restauración ajusta sola cada cuántos cuadros se aplica para no pasarse del tiempo real.
 
 ---
@@ -515,9 +531,12 @@ Ahorro de recursos fuera de la llamada:
 | Servicio | Variable | Por defecto | Descripción |
 | --- | --- | --- | --- |
 | llm | `OLLAMA_KEEP_ALIVE` | `10m` | Tiempo que el LLM queda cargado tras su último uso. |
-| llm | `OLLAMA_CONTEXT_LENGTH` | `16384` | Ventana de contexto (el prompt del perfil ocupa ~3–5 k tokens). |
+| llm | `OLLAMA_CONTEXT_LENGTH` | `8192` | Ventana de contexto (el prompt del perfil ocupa ~3–5 k tokens; en llamadas muy largas Ollama descarta los turnos más viejos, nunca el prompt del sistema). Con 16 GB+ puedes subirla a 16384. |
 | llm | `OLLAMA_KV_CACHE_TYPE` | `q8_0` | Caché cuantizada: la mitad de VRAM. |
 | runtime | `ONNX_PROVIDER` | `CPUExecutionProvider` | Kokoro en CPU para liberar la GPU. |
+| runtime | `TTS_URL` | `http://tts:7890` | Servicio de voz natural; vacío = solo Kokoro/Piper. |
+| tts | `TTS_IDLE_UNLOAD_SECS` | `600` | Descargar la voz natural tras N segundos sin uso. |
+| tts | `TTS_MODEL` / `TTS_DESIGN_MODEL` | 0.6B Base / 1.7B VoiceDesign | Modelos de Qwen3-TTS. |
 | runtime | `WHISPER_MODEL` / `WHISPER_COMPUTE` | turbo / `int8_float16` | Modelo y precisión de Whisper. |
 | runtime | `USER_TZ` | `America/Monterrey` | Zona horaria para que el avatar sepa la fecha y hora. |
 | avatar | `AVATAR_RESTORE` | `0.5` | Fuerza de la restauración facial (0 = apagada). |
@@ -548,17 +567,20 @@ Ahorro de recursos fuera de la llamada:
 │       ├── websearch.py      # búsqueda web con muletillas
 │       ├── perception.py     # señales de cámara y retroalimentación de presencia
 │       ├── avatar.py         # cliente del servicio de avatar
-│       ├── tts_bilingual.py  # Kokoro/Piper con cambio de idioma
+│       ├── tts_bilingual.py  # voz: Qwen3-TTS (natural) o Kokoro/Piper, con cambio de idioma
+│       ├── natural_voice.py  # orden de carga: la voz después del avatar
 │       ├── clock.py          # fecha/hora y saludo según el momento
 │       └── video_quality.py  # bitrate de video WebRTC
 ├── avatar/                   # servicio FlashHead + restauración GFPGAN
+├── tts/                      # voz natural: Qwen3-TTS + aceleración propia (fastqwen.py)
 ├── forge/                    # generador de rostros ficticios (FLUX.1-schnell)
 ├── web/                      # interfaz: llamada (index.html) y Estudio (studio.html)
 ├── searxng/settings.yml      # configuración del buscador
 ├── profiles/                 # avatares (YAML)
 ├── docs/                     # documentación detallada
 ├── avatar-bench/             # pruebas y benchmarks de modelos de avatar (opcional)
-│   └── qwen3tts/             # laboratorio de voz: Qwen3-TTS + aceleración propia (fastqwen.py)
+│   ├── qwen3tts/             # laboratorio de voz (mediciones de Qwen3-TTS)
+│   └── natural_voice_call.py # prueba de llamada completa con la voz natural
 └── data/                     # NO versionado: memoria, rostros, configuración local
 ```
 
@@ -568,7 +590,7 @@ Ahorro de recursos fuera de la llamada:
 
 - **Local por diseño**: audio, video, transcripciones y memoria se procesan y guardan en tu equipo. Lo único que sale a internet son las consultas de búsqueda (sin datos tuyos) y las descargas iniciales de modelos.
 - **Solo personajes ficticios**: los perfiles describen un rol, no a una persona real. El runtime rechaza perfiles que suplanten a alguien ("soy Nombre Apellido", "actúa como…"). Usa rostros generados o ficticios; nunca fotos de personas reales sin su consentimiento, ni de famosos.
-- **Sin clonación de voz**: se usan voces sintéticas de catálogo.
+- **Sin clonación de voz de personas**: las voces naturales se *diseñan* a partir de una descripción en texto (no de grabaciones de nadie); las de respaldo son de catálogo.
 - **Honestidad**: el avatar admite ser una IA si se le pregunta en serio.
 - **No es asesoría profesional**: los avatares son para practicar. En temas legales, fiscales, médicos o de seguridad aérea, valida con un profesional y con fuentes oficiales; el modelo pequeño puede equivocarse.
 - **Qué NO se versiona** (`.gitignore`): `.env`, `data/` (memoria y rostros), historial de perfiles, entradas y salidas de benchmarks, logs.
@@ -584,6 +606,7 @@ Ahorro de recursos fuera de la llamada:
 | "Video del avatar sin memoria" | Otra app ocupa la GPU | Cierra juegos/editores/otros modelos; revisa con `nvidia-smi`. |
 | Contesta solo con voz | El avatar no cargó a tiempo o el perfil no tiene imagen | Revisa `docker compose logs avatar` y `look.image`. |
 | Todo va lento, Windows se traba | La VRAM se desbordó a memoria compartida | No uses un LLM más grande en 12 GB; deja Kokoro en CPU; cierra apps con GPU. |
+| El avatar habla con la voz de siempre (Kokoro) | La voz natural aún carga, no se ha creado o el servicio no responde | El panel de contactos dice «voz natural lista/preparando/en reposo». Revisa `docker compose logs tts` y que exista `data/voices/<id>.wav` (créala en el Estudio). Cambia a la voz natural al inicio de la siguiente respuesta. |
 | No encuentra mi micrófono o cámara | Permisos del navegador | Usa `http://localhost` (no la IP) y permite micrófono/cámara. |
 | El avatar inventa datos | Límite del modelo de 4B | Añade referencias verificadas al `context` del perfil, reglas en `never`; o usa un LLM más grande. |
 | El buscador no responde | SearXNG sin clave | Revisa `SEARXNG_SECRET` en `.env` y `docker compose logs search`. |
@@ -600,7 +623,8 @@ Ahorro de recursos fuera de la llamada:
 - Probado en Windows + WSL2; Linux debería funcionar igual, pero no se ha probado.
 
 **Ideas siguientes**
-- **Voces naturales y únicas por avatar con Qwen3-TTS**: prueba terminada (mucho más natural que Kokoro, 3× más rápido que tiempo real con la aceleración propia, misma voz en español e inglés); falta integrarlo. Ver [docs/voces-qwen3tts.md](docs/voces-qwen3tts.md).
+- Voz natural en *streaming* (empezar a sonar antes de terminar la frase) y caché del prefijo de la voz: menos latencia por respuesta.
+- Pedir "más despacio" con la voz natural (hoy solo ajusta la velocidad de Kokoro/Piper).
 - Control de mirada y emociones del avatar (que sonría cuando sonríes, que asienta mientras hablas).
 - Embeddings para elegir la memoria relevante por significado.
 - Turnos más finos con la cámara (esperar si estás pensando, pausar si te vas).
@@ -620,6 +644,7 @@ Los modelos y componentes de terceros **no se incluyen**: se descargan desde sus
 | SoulX-FlashHead (Soul-AILab) | Apache-2.0 |
 | Qwen3 (Alibaba) | Apache-2.0 |
 | Whisper (OpenAI) / faster-whisper | MIT |
+| Qwen3-TTS (Alibaba) | Apache-2.0 |
 | Kokoro-82M | Apache-2.0 |
 | Piper / voces | MIT (el motor); cada voz tiene su propia licencia en su ficha |
 | GFPGAN (Tencent ARC) | Apache-2.0 (incluye componentes con otras licencias; ver su repositorio) |

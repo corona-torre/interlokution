@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import yaml
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from app import config
@@ -244,3 +244,41 @@ async def face_image(pid: str, name: str):
     if not str(path).startswith(str((config.DATA_DIR / "faces").resolve())) or not path.exists():
         raise HTTPException(404, "Imagen no encontrada")
     return FileResponse(path, media_type="image/png")
+
+
+# ---------- natural voices (Qwen3-TTS service) ----------
+_VOICE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
+
+
+class VoiceDesignRequest(BaseModel):
+    profile: str
+    description: str
+    lang: str = "es"  # language of the reference clip (the voice then speaks es and en)
+
+
+@router.post("/voice-design")
+async def voice_design(req: VoiceDesignRequest):
+    """Create the avatar's natural voice from a description (~30 s; loads the 1.7B design model)."""
+    if not config.TTS_URL:
+        raise HTTPException(400, "El servicio de voz natural no está configurado (TTS_URL).")
+    if not _VOICE_ID.match(req.profile):
+        raise HTTPException(400, "Guarda primero un identificador válido para el perfil.")
+    import aiohttp
+
+    body = {"voice": req.profile, "description": req.description.strip(), "lang": req.lang}
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600)) as s:
+            async with s.post(config.TTS_URL.rstrip("/") + "/design", json=body) as r:
+                if r.status != 200:
+                    raise HTTPException(r.status, (await r.text())[:300])
+                return Response(content=await r.read(), media_type="audio/wav")
+    except aiohttp.ClientError as e:
+        raise HTTPException(503, f"Servicio de voz no disponible: {e}") from e
+
+
+@router.get("/voices/{vid}.wav")
+async def designed_voice_file(vid: str):
+    path = config.DATA_DIR / "voices" / f"{vid}.wav"
+    if not _VOICE_ID.match(vid) or not path.exists():
+        raise HTTPException(404, "Esta voz todavía no se ha creado.")
+    return FileResponse(path, media_type="audio/wav")

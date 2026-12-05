@@ -153,3 +153,23 @@ def accelerate_all(tts_model, compile_step: bool = True):
     ft = FastTalker(talker, fast_cp, compile_step=compile_step)
     talker.generate = ft.generate
     return ft
+
+
+class CPUEmbedding(torch.nn.Module):
+    """An embedding table kept in system RAM. The talker's text table (151936 x 2048, ~600 MB in
+    bf16) is only read a few rows per sentence, so it does not need to occupy GPU memory."""
+
+    def __init__(self, emb: torch.nn.Embedding, device):
+        super().__init__()
+        self.emb = emb.to("cpu")
+        self.device = device
+
+    def forward(self, ids):
+        return self.emb(ids.to("cpu")).to(self.device, non_blocking=True)
+
+
+def offload_text_embedding(tts_model) -> None:
+    talker_model = tts_model.model.talker.model
+    dev = next(talker_model.layers.parameters()).device
+    talker_model.text_embedding = CPUEmbedding(talker_model.text_embedding, dev)
+    torch.cuda.empty_cache()

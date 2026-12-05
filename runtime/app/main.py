@@ -22,6 +22,7 @@ from app.bot import get_whisper_model, run_bot
 from app import memory
 from app.profiles import load_all
 from app.studio import router as studio_router
+from app.natural_voice import warm_voice
 from app.tts_bilingual import preload as preload_tts
 
 profiles = load_all(config.PROFILES_DIR)
@@ -103,9 +104,30 @@ async def avatar_status():
         return {"enabled": True, "ready": False, "state": "starting"}  # container not up yet
 
 
+@app.get("/api/voice/status")
+async def voice_status():
+    if not config.TTS_URL:
+        return {"enabled": False}
+    import json
+    import urllib.request
+
+    def get():
+        with urllib.request.urlopen(config.TTS_URL.rstrip("/") + "/health", timeout=3) as r:
+            return json.loads(r.read())
+
+    try:
+        h = await asyncio.to_thread(get)
+        return {"enabled": True, "ready": bool(h.get("ready")), "state": h.get("state"), "voices": h.get("voices", [])}
+    except Exception:
+        return {"enabled": True, "ready": False, "state": "starting"}
+
+
 @app.post("/api/avatar/preload")
 async def avatar_preload(body: dict):
     """Lobby opened / contact chosen: warm the avatar up before the user presses "Llamar"."""
+    p0 = profiles.get(str(body.get("profile", "")))
+    if p0 and p0.designed_voice:
+        warm_voice()
     if not config.AVATAR_URL:
         return {"enabled": False}
     p = profiles.get(str(body.get("profile", "")))

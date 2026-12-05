@@ -178,6 +178,10 @@ languages:
   - es-MX
 stt_language: es
 voice:
+  # Natural voice (Qwen3-TTS), designed from this description; es/en below are the fallback.
+  designed:
+    id: coach-social
+    description: "A 42-year-old Mexican man from Monterrey, social skills coach. Warm, energetic, friendly baritone; expressive and upbeat, smiling while he talks, natural conversational rhythm, northern Mexican Spanish accent."
   es:
     engine: kokoro
     id: em_alex

@@ -12,7 +12,7 @@ flowchart LR
     C["Señales de cámara"] --> P
     H["Fecha y hora"] --> P
     P --> L["LLM"]
-    Y --> T["Voz (TTS) por idioma"]
+    Y --> T["Voz natural diseñada<br/>(o Kokoro/Piper por idioma)"]
     Y --> R["Ritmo de turnos (VAD/Smart Turn)"]
     Y --> F["Rostro (avatar)"]
 ```
@@ -36,7 +36,8 @@ flowchart LR
 | `languages.default` | sí | `es-MX` o `en`. |
 | `languages.allowed` | sí | Subconjunto de `[es-MX, en]`. Cada idioma permitido necesita su voz. |
 | `stt_language` | no | `auto` (detecta), `es` o `en`. Fijarlo mejora la precisión si el avatar es de un solo idioma. |
-| `voice.es` / `voice.en` | según idiomas | `{engine, id, speed}`. Ver voces abajo. `speed` 0.8–1.2 recomendado. |
+| `voice.designed` | no (recomendado) | Voz natural: `{id, description}`. `id` = nombre del clip en `data/voices/` (por defecto el id del perfil); `description` = cómo suena (edad, origen, timbre, ritmo, personalidad). Una sola voz para español e inglés. Se crea en el Estudio. Ver [voz natural](voces-qwen3tts.md). |
+| `voice.es` / `voice.en` | según idiomas | `{engine, id, speed}`: voz de respaldo (y la única si no hay `designed`). Ver voces abajo. `speed` 0.8–1.2 recomendado. |
 | `session.greeting_hint` | sí | Cómo saluda (y qué hace si ya hubo sesiones). |
 | `session.objective` | no | Estructura de la sesión: primera llamada, siguientes, cierre. |
 | `session.turn_pace` | no | `agil` (0.4–2 s de silencio), `normal` (0.8–3 s), `pausado` (1.5–5 s): cuánto espera antes de responder. También ajusta cuándo te rescata si te quedas callado (8 / 10 / 14 s). |
@@ -55,7 +56,7 @@ flowchart LR
 | `kokoro` | español | `ef_dora` (mujer), `em_alex`, `em_santa` (hombre) |
 | `piper` | español de México | `es_MX-claude-high`, `es_MX-ald-medium` |
 
-Las voces se prueban en el Estudio (botón de vista previa). No se clonan voces de personas.
+Estas son las voces de **respaldo**. La voz principal recomendada es la **voz natural diseñada** (`voice.designed`), que se crea describiéndola en el Estudio. Las voces se prueban en el Estudio (botón de vista previa). No se clonan voces de personas.
 
 ## Política de identidad
 

@@ -68,6 +68,8 @@ function readForm() {
     const [engine, id] = box.querySelector(".vsel").value.split("|");
     voice[lang] = { engine, id, speed: Number(box.querySelector(".vspeed").value) };
   }
+  if ($("designedOn").checked && $("voiceDesign").value.trim())
+    voice.designed = { id: $("pid").value.trim(), description: $("voiceDesign").value.trim() };
   return {
     id: $("pid").value.trim(),
     display_name: $("displayName").value.trim(),
@@ -126,6 +128,9 @@ function writeForm(p) {
     if (v && [...sel.options].some((o) => o.value === `${v.engine}|${v.id}`)) sel.value = `${v.engine}|${v.id}`;
     box.querySelector(".vspeed").value = v?.speed ?? 1;
   }
+  $("designedOn").checked = Boolean(p.voice?.designed);
+  $("voiceDesign").value = p.voice?.designed?.description || "";
+  $("designMsg").textContent = "";
   $("greeting").value = p.session?.greeting_hint || "";
   $("objective").value = p.session?.objective || "";
   $("turnPace").value = p.session?.turn_pace || "normal";
@@ -235,6 +240,38 @@ async function preview(box) {
   } catch (e) {
     msg(e.message, false);
   }
+}
+
+// ---------- natural voice ----------
+async function designVoice() {
+  const id = $("pid").value.trim();
+  const description = $("voiceDesign").value.trim();
+  if (!id) return msg("Pon primero el identificador del perfil.", false);
+  if (description.length < 10) return msg("Describe la voz (edad, origen, timbre, ritmo, personalidad).", false);
+  $("designVoice").disabled = true;
+  $("designMsg").textContent = "Creando la voz… (~30 s)";
+  try {
+    const res = await api("/api/studio/voice-design", {
+      method: "POST",
+      body: JSON.stringify({ profile: id, description, lang: $("designLang").value }),
+    });
+    $("preview").src = URL.createObjectURL(await res.blob());
+    $("preview").play();
+    $("designedOn").checked = true;
+    $("designMsg").textContent = "Voz creada. Guarda el perfil para usarla en las llamadas.";
+  } catch (e) {
+    $("designMsg").textContent = "";
+    msg(e.message, false);
+  } finally {
+    $("designVoice").disabled = false;
+  }
+}
+
+function playDesigned() {
+  const id = $("pid").value.trim();
+  if (!id) return;
+  $("preview").src = `/api/studio/voices/${id}.wav?t=${Date.now()}`;
+  $("preview").play().catch(() => msg("Esta voz todavía no se ha creado.", false));
 }
 
 // ---------- face forge ----------
@@ -412,6 +449,8 @@ async function init() {
   for (const box of document.querySelectorAll(".voice")) {
     box.querySelector(".vplay").addEventListener("click", () => preview(box));
   }
+  $("designVoice").addEventListener("click", designVoice);
+  $("designPlay").addEventListener("click", playDesigned);
   $("newProfile").addEventListener("click", newProfile);
   $("save").addEventListener("click", save);
   $("forge").addEventListener("click", forge);

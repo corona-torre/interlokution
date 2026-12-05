@@ -1,5 +1,5 @@
 import sys, time, torch, soundfile as sf
-sys.path.insert(0, "/work")
+sys.path.insert(0, "/tts")
 from qwen_tts import Qwen3TTSModel
 from fastqwen import accelerate, accelerate_all
 m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-0.6B-Base", device_map="cuda:0", dtype=torch.bfloat16)

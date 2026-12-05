@@ -635,6 +635,18 @@ async function checkAvatar() {
       : st.state === "unloaded"
         ? "Video en reposo: se prepara al elegir un contacto"
         : "Preparando el video… (puedes llamar, sonará un poco más)";
+  if (p.natural_voice) {
+    let v = { enabled: false };
+    try {
+      v = await (await fetch("/api/voice/status")).json();
+    } catch {}
+    if (v.enabled)
+      box.textContent += v.ready
+        ? " · voz natural lista"
+        : v.state === "loading"
+          ? " · preparando voz natural"
+          : " · voz natural en reposo";
+  }
 }
 
 function watchAvatar() {
