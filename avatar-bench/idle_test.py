@@ -2,7 +2,7 @@ import asyncio, json, struct, sys, websockets, io
 from PIL import Image
 async def main(anchor):
     async with websockets.connect("ws://avatar:7880/ws", max_size=2**25) as ws:
-        await ws.send(json.dumps({"type": "start", "image": "/data/faces/entrevistadora-ti/mariana.png", "anchor": anchor}))
+        await ws.send(json.dumps({"type": "start", "image": "/data/faces/english-teacher/claire.png", "anchor": anchor}))
         await ws.recv(); shots, n = [], 0
         while n < 60:
             m = await ws.recv(); hl = struct.unpack("<I", m[:4])[0]; h = json.loads(m[4:4+hl]); n += 1

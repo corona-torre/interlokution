@@ -71,4 +71,4 @@ El runtime rechaza perfiles con frases que suplanten a una persona con nombre y 
 
 ## Ejemplo completo
 
-Ver los perfiles incluidos en `profiles/`: `english-teacher.yaml` (Claire), `sobrecargo-instructor.yaml` (Miguel), `profesor-fiscal.yaml` (Arturo).
+Ver los perfiles incluidos en `profiles/`: `english-teacher.yaml` (Claire), `sobrecargo-instructor.yaml` (Miguel), `profesor-fiscal.yaml` (Arturo), `coach-social.yaml` (Ernesto).

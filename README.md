@@ -1,8 +1,8 @@
-# Personal Training
+# Interlokution
 
 **Videollamadas en tiempo real con avatares de IA hiperrealistas para entrenar habilidades: 100 % local, privado y sin costo por uso.**
 
-Hablas por micrófono (y opcionalmente cámara) con un personaje animado que te escucha, piensa, responde con voz y mueve la cara sincronizada con lo que dice. Cada avatar tiene un rol de entrenamiento (profesora de inglés, entrevistas de trabajo, instructor de sobrecargos, profesor de derecho fiscal…), recuerda tus sesiones anteriores y se adapta a tu progreso. Todo corre en tu PC con una sola tarjeta de video de consumo: tus conversaciones, tu voz y tu imagen nunca salen de tu equipo.
+Hablas por micrófono (y opcionalmente cámara) con un personaje animado que te escucha, piensa, responde con voz y mueve la cara sincronizada con lo que dice. Cada avatar tiene un rol de entrenamiento (profesora de inglés, entrevistas de trabajo, instructor de sobrecargos, profesor de derecho fiscal, coach de habilidades sociales…), recuerda tus sesiones anteriores y se adapta a tu progreso. Todo corre en tu PC con una sola tarjeta de video de consumo: tus conversaciones, tu voz y tu imagen nunca salen de tu equipo.
 
 > Español de México e inglés. Probado en Windows 11 + Docker Desktop (WSL2) con una RTX 4070 de 12 GB.
 
@@ -56,6 +56,7 @@ Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HT
 | **Claire** | Profesora de inglés: conversación y pronunciación (A1–C2), corrección, role-plays. | es-MX / en |
 | **Miguel** | Instructor de sobrecargos de aviación privada y ejecutiva: seguridad, CRM, hospitalidad VIP, inglés aeronáutico, entrevistas. | es-MX / en |
 | **Arturo** | Profesor de Derecho Fiscal Mexicano: interpretación de leyes, cálculo, riesgos, planeación lícita y defensa. | es-MX |
+| **Ernesto** | Coach de habilidades sociales: iniciativa con desconocidos, conversación, improvisación, humor, asertividad y retos de campo (no es terapia). | es-MX |
 
 Las fotos de los avatares no se incluyen en el repositorio (ver [§16](#16-privacidad-ética-e-identidad)): genera las tuyas en el Estudio o usa imágenes ficticias propias.
 
@@ -240,8 +241,8 @@ Notas:
 ### 6.2 Configurar
 
 ```bash
-git clone <url-del-repositorio> personal-training
-cd personal-training
+git clone git@github.com:corona-torre/interlokution.git
+cd interlokution
 cp .env.example .env          # Windows: copy .env.example .env
 ```
 
@@ -472,7 +473,7 @@ Medido con RTX 4070 12 GB, 32 GB RAM, Windows 11 + WSL2:
 | Avatar: generación de un bloque (24 cuadros = 0.96 s de video) | ~0.79 s con restauración cada 3 cuadros |
 | Restauración facial por rostro (GFPGAN bf16) | ~18 ms |
 | Contestar con el avatar ya cargado | ~5–7 s (incluye 4.5 s de tono mínimo) |
-| Contestar en frío (avatar descargado) | ~60–100 s (la precarga lo absorbe mientras eliges contacto) |
+| Contestar en frío (avatar descargado) | **~10–16 s con voz y foto**; el video se incorpora solo cuando termina de cargar (~90–110 s), al inicio de una respuesta |
 | Respuesta con búsqueda web | ~2–3 s extra |
 | Respuesta normal (fin de tu frase → inicio de su voz) | Se ve en el panel *Latencia*; objetivo < 1 s de procesamiento |
 
@@ -578,7 +579,7 @@ Ahorro de recursos fuera de la llamada:
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | La llamada no conecta o no hay audio | WebRTC no atraviesa la red de Docker | `docker compose logs turn runtime`; prueba `ICE_MODE=direct` en `.env`. |
-| Suena mucho tiempo antes de contestar | El avatar estaba descargado (frío) | Normal la primera vez (~1 min). Abre la página antes: la precarga lo carga mientras eliges. |
+| Contesta solo con foto y voz al principio | El avatar estaba descargado (frío) | Normal: el video aparece solo en ~1.5 min. Abre la página antes de llamar: la precarga lo adelanta. |
 | "Video del avatar sin memoria" | Otra app ocupa la GPU | Cierra juegos/editores/otros modelos; revisa con `nvidia-smi`. |
 | Contesta solo con voz | El avatar no cargó a tiempo o el perfil no tiene imagen | Revisa `docker compose logs avatar` y `look.image`. |
 | Todo va lento, Windows se traba | La VRAM se desbordó a memoria compartida | No uses un LLM más grande en 12 GB; deja Kokoro en CPU; cierra apps con GPU. |

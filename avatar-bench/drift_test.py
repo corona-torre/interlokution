@@ -5,7 +5,7 @@ async def main():
     if sr != 16000: a = np.interp(np.arange(0, len(a), sr/16000), np.arange(len(a)), a).astype(np.int16)
     a = np.concatenate([a, a, a])  # ~30 s of speech
     async with websockets.connect("ws://avatar:7880/ws", max_size=2**25) as ws:
-        await ws.send(json.dumps({"type": "start", "image": "/data/faces/entrevistadora-ti/mariana.png", "anchor": float(__import__("sys").argv[1])}))
+        await ws.send(json.dumps({"type": "start", "image": "/data/faces/english-teacher/claire.png", "anchor": float(__import__("sys").argv[1])}))
         await ws.recv(); await ws.send(a.tobytes())
         shots, voice = [], 0
         while voice < 31:

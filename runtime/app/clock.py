@@ -35,10 +35,10 @@ def now_block() -> str:
 # Opening styles, picked at random each call so the greeting never sounds canned.
 _GREETING_STYLES = [
     "cálido y breve, como quien se alegra de ver a alguien",
-    "con un comentario ligero sobre el momento del día (cómo va su mañana/tarde/noche)",
+    "con energía y naturalidad",
     "mencionando el día de la semana con naturalidad (inicio de semana, mitad de semana, fin de semana)",
-    "sereno y profesional, presentándote por tu nombre",
-    "cercano, preguntando cómo le ha ido hoy antes de entrar en materia",
+    "sereno y profesional",
+    "cercano y directo",
     "agradeciendo que se haya conectado a esta hora",
 ]
 
@@ -63,5 +63,7 @@ def greeting_cue() -> str:
         f"{n.strftime('%I:%M').lstrip('0')} de la {part}. Saluda acorde a la hora "
         f"(en español: «{es}»; en inglés: «{en}»), en el idioma de la llamada. "
         f"Tono del saludo de hoy: {style}. Varía tus palabras: no uses una fórmula fija "
-        "ni repitas saludos de llamadas anteriores. Una o dos frases y luego sigue tu [INICIO].]"
+        "ni repitas saludos de llamadas anteriores. Tu turno completo: el saludo de la hora, "
+        "después haz EXACTAMENTE lo que pide tu [INICIO DE LA LLAMADA] (presentarte, su pregunta). "
+        "Máximo tres frases, una sola pregunta (la de tu [INICIO]); no describas el clima ni el lugar.]"
     )

@@ -72,6 +72,9 @@ async function applySpeaker() {
 // ---------- ringing ("Llamando…") while the avatar video warms up ----------
 // Mexican-style ring: 425 Hz, 1 s on / 3 s off. Generated live, no audio files.
 const RING_MIN_MS = 4500; // at least one full ring, so the call feels natural
+// Video still loading after this long: answer with voice and the photo; the video joins later
+// (the server switches over at the start of a reply, never mid-sentence).
+const VOICE_FIRST_MS = 10000;
 // Rings as long as needed: right after turning on the PC the avatar takes ~1 min to load, and
 // she only answers once video and greeting are ready. Safety net: 4.5 min (server: 260 s).
 const RING_MAX_MS = 270000;
@@ -113,6 +116,7 @@ function startRinging() {
     ring.timer = setInterval(beep, 4000);
   } catch {}
   setTimeout(maybeAnswer, RING_MIN_MS);
+  setTimeout(maybeAnswer, VOICE_FIRST_MS + 300);
   setTimeout(() => maybeAnswer(true), RING_MAX_MS);
 }
 
@@ -129,13 +133,14 @@ function stopRinging() {
 function maybeAnswer(force = false) {
   if (ring.answered || !client) return;
   const waited = performance.now() - ring.started;
-  const videoOk = ui.call.classList.contains("has-video") || !faceUrl(current());
+  const videoOk =
+    ui.call.classList.contains("has-video") || !faceUrl(current()) || waited >= VOICE_FIRST_MS;
   if (!force && (waited < RING_MIN_MS || !ring.botReady || !videoOk || !ring.speechReady)) return;
   ring.answered = true; // the timer keeps counting from the first ring
   stopRinging();
   if (!ui.call.classList.contains("has-video") && faceUrl(current())) {
     ui.avatarWait.hidden = false;
-    ui.avatarWait.textContent = "Solo voz (el video del avatar no está disponible)";
+    ui.avatarWait.textContent = "El video se está preparando: aparecerá en unos segundos";
   }
   try {
     client.sendClientMessage("call_answered", {});

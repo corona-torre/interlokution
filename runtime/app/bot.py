@@ -307,6 +307,7 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
 
     async def speech_ready() -> None:
         # The greeting is generated and waiting: the page may stop ringing and "answer".
+        logger.info("Speech ready: telling the page to answer")
         await worker.rtvi.send_server_message({"type": "speech_ready"})
 
     async def notice(text: str) -> None:

@@ -25,7 +25,7 @@ async def main():
     await pc.setLocalDescription(await pc.createOffer())
     async with aiohttp.ClientSession() as s:
         r = await s.post("http://localhost:7860/api/offer", json={"sdp": pc.localDescription.sdp, "type": "offer",
-              "requestData": {"profile": "entrevistadora-ti", "memory": "fresh"}})
+              "requestData": {"profile": "english-teacher", "memory": "fresh"}})
         ans = await r.json()
     await pc.setRemoteDescription(RTCSessionDescription(sdp=ans["sdp"], type=ans["type"]))
     for i in range(6):
