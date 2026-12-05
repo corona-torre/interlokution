@@ -30,7 +30,7 @@ Hablas por micrófono (y opcionalmente cámara) con un personaje animado que te 
 18. [Limitaciones conocidas y hoja de ruta](#18-limitaciones-conocidas-y-hoja-de-ruta)
 19. [Licencias](#19-licencias)
 
-Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HTTP](docs/api.md) · [diseño de la memoria](docs/memoria.md).
+Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HTTP](docs/api.md) · [diseño de la memoria](docs/memoria.md) · [voces con Qwen3-TTS (experimento)](docs/voces-qwen3tts.md).
 
 ---
 
@@ -558,6 +558,7 @@ Ahorro de recursos fuera de la llamada:
 ├── profiles/                 # avatares (YAML)
 ├── docs/                     # documentación detallada
 ├── avatar-bench/             # pruebas y benchmarks de modelos de avatar (opcional)
+│   └── qwen3tts/             # laboratorio de voz: Qwen3-TTS + aceleración propia (fastqwen.py)
 └── data/                     # NO versionado: memoria, rostros, configuración local
 ```
 
@@ -599,6 +600,7 @@ Ahorro de recursos fuera de la llamada:
 - Probado en Windows + WSL2; Linux debería funcionar igual, pero no se ha probado.
 
 **Ideas siguientes**
+- **Voces naturales y únicas por avatar con Qwen3-TTS**: prueba terminada (mucho más natural que Kokoro, 3× más rápido que tiempo real con la aceleración propia, misma voz en español e inglés); falta integrarlo. Ver [docs/voces-qwen3tts.md](docs/voces-qwen3tts.md).
 - Control de mirada y emociones del avatar (que sonría cuando sonríes, que asienta mientras hablas).
 - Embeddings para elegir la memoria relevante por significado.
 - Turnos más finos con la cámara (esperar si estás pensando, pausar si te vas).
