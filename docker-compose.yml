@@ -1,0 +1,179 @@
+name: avatars
+
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+
+services:
+  # LLM server (Ollama). Weights live in the avatar-models volume (ollama/), outside the image.
+  llm:
+    image: ollama/ollama:latest
+    <<: *gpu
+    environment:
+      OLLAMA_KEEP_ALIVE: "10m"       # loaded by the call, freed 10 min after its last use
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: q8_0     # halves KV-cache VRAM
+      OLLAMA_MODELS: /models/ollama/models
+      OLLAMA_CONTEXT_LENGTH: "16384" # default 4096 is too small: the profile prompt alone is ~3k tokens
+    volumes:
+      - avatar-models:/models
+
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # One-shot: downloads the LLM the first time, then exits.
+  llm-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: llm:11434
+    entrypoint: ["ollama", "pull", "${LLM_MODEL:-qwen3:4b-instruct}"]
+    depends_on:
+      llm:
+        condition: service_healthy
+    restart: "no"
+
+  # Local TURN relay: makes WebRTC work between the Windows browser and containers.
+  turn:
+    image: coturn/coturn:4.6
+    command:
+      - -n
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --lt-cred-mech
+      - --user=${TURN_USER:-avatar}:${TURN_PASS:-avatar-local}
+      - --realm=avatars.local
+      - --fingerprint
+      - --no-tls
+      - --no-dtls
+      - --no-cli
+      - --allowed-peer-ip=172.16.0.0-172.31.255.255
+      - --log-file=stdout
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+    restart: unless-stopped
+
+  # Voice pipeline: Silero VAD + Smart Turn -> Whisper -> LLM -> Kokoro/Piper.
+  runtime:
+    build: ./runtime
+    <<: *gpu
+    environment:
+      LLM_BASE_URL: http://llm:11434/v1
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      ICE_MODE: ${ICE_MODE:-turn}
+      TURN_USER: ${TURN_USER:-avatar}
+      TURN_PASS: ${TURN_PASS:-avatar-local}
+      TURN_URL_BROWSER: turn:localhost:3478?transport=udp
+      TURN_URL_SERVER: turn:turn:3478?transport=udp
+      SEARCH_URL: http://search:8080/search
+      # Voice (Kokoro) on CPU: its GPU memory grew on every long sentence and, together with the
+      # LLM and the live avatar, overflowed the 12 GB card (Windows then crawls in shared memory).
+      ONNX_PROVIDER: CPUExecutionProvider
+    volumes:
+      - avatar-models:/models
+      - ./profiles:/profiles   # read-write: the Studio saves profiles here
+      - ./data:/data           # avatar memory (SQLite), stays on your disk
+    ports:
+      - "7860:7860"   # direct API access for debugging
+    depends_on:
+      llm:
+        condition: service_healthy
+      llm-pull:
+        condition: service_completed_successfully
+      turn:
+        condition: service_started
+    restart: unless-stopped
+
+  # UI: static build served by nginx, /api proxied to the runtime.
+  web:
+    build: ./web
+    ports:
+      - "8080:80"
+    depends_on:
+      - runtime
+    restart: unless-stopped
+
+  # Face forge (Phase 3): generates fictional portraits offline with FLUX.1-schnell.
+  # Idle it holds no VRAM; during a job it unloads the LLM and reloads it afterwards.
+  forge:
+    build: ./forge
+    <<: *gpu
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      LLM_NATIVE_URL: http://llm:11434
+    volumes:
+      - avatar-models:/models
+      - ./data:/data
+    restart: unless-stopped
+
+  # Web search for the avatars (free, local metasearch; queries go out to public search engines).
+  search:
+    image: searxng/searxng:latest
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      SEARXNG_BASE_URL: http://search:8080/
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-local-only}
+    restart: unless-stopped
+
+  # Live avatar (Phase 3): FlashHead Lite streams the talking face at 25 fps to the runtime.
+  # Compiles at startup (~2-3 min) so the first call does not pay it.
+  avatar:
+    build: ./avatar
+    <<: *gpu
+    environment:
+      # Keep torch.compile's cache across restarts (cuts the warm-up after the first run).
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True  # less fragmentation, lower peaks
+      TORCHINDUCTOR_CACHE_DIR: /models/cache/inductor
+      TRITON_CACHE_DIR: /models/cache/triton
+      # Warm up with the face in use, so its first chunk in a call is not slow.
+      AVATAR_WARMUP_IMAGE: ${AVATAR_WARMUP_IMAGE:-/fh/examples/girl.png}
+      # Face restoration (GFPGAN) strength: 0 = off, 0.5 = sharper eyes/teeth without a beauty-filter look.
+      AVATAR_RESTORE: "0.5"
+    volumes:
+      - avatar-models:/models
+      - ./data:/data:ro
+    restart: unless-stopped
+
+  # Avatar benchmarks (Phase 3). Not started by `docker compose up`:
+  #   docker compose --profile bench run --rm bench-ditto
+  bench-ditto:
+    profiles: ["bench"]
+    build: ./avatar-bench/ditto
+    <<: *gpu
+    environment:
+      DITTO_CKPT: /models/ditto
+    volumes:
+      - avatar-models:/models
+      - ./avatar-bench/input:/bench/input:ro
+      - ./avatar-bench/output:/bench/output
+
+  bench-flashhead:
+    profiles: ["bench"]
+    build: ./avatar-bench/flashhead
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    volumes:
+      - avatar-models:/models
+      - ./avatar-bench/input:/bench/input:ro
+      - ./avatar-bench/output:/bench/output
+
+# All model weights (LLM, Whisper, voices, FLUX, Ditto) live in this named Docker volume:
+# it persists across Docker/PC restarts and reads far faster than a Windows folder (S:/ai-models,
+# which stays as a backup). External: not even `docker compose down -v` deletes it; only `docker volume rm avatar-models`.
+volumes:
+  avatar-models:
+    external: true

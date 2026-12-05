@@ -1,0 +1,280 @@
+"""Bilingual TTS: picks voice and engine per sentence (English / Mexican Spanish).
+
+Kokoro (Apache-2.0, GPU via onnxruntime-gpu when available) and Piper (voice
+es_MX-claude-high, Apache-2.0 dataset). Models are loaded once per process and
+shared by every call, so a call starts without reloading them from disk.
+"""
+
+from __future__ import annotations
+
+import re as _re
+
+_EMOJI = _re.compile("[🀀-🫿☀-➿️‍]")
+
+import asyncio
+import re
+from collections.abc import AsyncGenerator, AsyncIterator
+from pathlib import Path
+
+import numpy as np
+from kokoro_onnx import Kokoro
+from lingua import Language as LinguaLanguage
+from lingua import LanguageDetectorBuilder
+from loguru import logger
+from piper import PiperVoice, SynthesisConfig
+from piper.download_voices import download_voice
+
+from pipecat.frames.frames import ErrorFrame, Frame, TTSAudioRawFrame
+from pipecat.services.kokoro.tts import KOKORO_MODEL_URL, KOKORO_VOICES_URL, KokoroTTSSettings
+from pipecat.services.tts_service import TTSService
+from pipecat.transcriptions.language import Language
+
+from app.profiles import Profile, VoiceSpec
+
+_KOKORO_LANG = {"en": "en-us", "es": "es"}
+
+# ---- process-wide model cache ---------------------------------------------
+
+_kokoro: Kokoro | None = None
+_piper: dict[str, PiperVoice] = {}
+_detector = LanguageDetectorBuilder.from_languages(LinguaLanguage.ENGLISH, LinguaLanguage.SPANISH).build()
+
+
+def _download(url: str, dest: Path) -> None:
+    import urllib.request
+
+    logger.info(f"Downloading {url}")
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    urllib.request.urlretrieve(url, tmp)
+    tmp.rename(dest)
+
+
+def get_kokoro(kokoro_dir: Path) -> Kokoro:
+    global _kokoro
+    if _kokoro is None:
+        kokoro_dir.mkdir(parents=True, exist_ok=True)
+        model, voices = kokoro_dir / "kokoro-v1.0.onnx", kokoro_dir / "voices-v1.0.bin"
+        if not model.exists():
+            _download(KOKORO_MODEL_URL, model)
+        if not voices.exists():
+            _download(KOKORO_VOICES_URL, voices)
+        _kokoro = Kokoro(str(model), str(voices))
+        logger.info(f"Kokoro providers: {_kokoro.sess.get_providers()}")
+    return _kokoro
+
+
+def get_piper(voice_id: str, piper_dir: Path) -> PiperVoice:
+    if voice_id not in _piper:
+        piper_dir.mkdir(parents=True, exist_ok=True)
+        model = piper_dir / f"{voice_id}.onnx"
+        if not model.exists():
+            logger.info(f"Downloading Piper voice {voice_id}")
+            download_voice(voice_id, piper_dir)
+        _piper[voice_id] = PiperVoice.load(model)
+    return _piper[voice_id]
+
+
+def preload(profiles: list[Profile], kokoro_dir: Path, piper_dir: Path) -> None:
+    """Load and warm every voice the profiles use (first ONNX runs are slow)."""
+    kokoro = get_kokoro(kokoro_dir)
+    for p in profiles:
+        for lang, spec in p.voices.items():
+            try:
+                if spec.engine == "kokoro":
+                    kokoro.create("ok", voice=spec.id, lang=_KOKORO_LANG[lang])
+                else:
+                    list(get_piper(spec.id, piper_dir).synthesize("ok"))
+            except Exception as e:
+                logger.warning(f"Voice warm-up failed for {p.id}/{lang}: {e}")
+    logger.info("TTS voices loaded and warmed up")
+
+
+# ---- service ----------------------------------------------------------------
+
+
+_QUOTED = re.compile(r'("[^"]+"|“[^”]+”|«[^»]+»)')
+_CLAUSE = re.compile(r"(?<=[,;:])\s+")
+_LINGUA = {LinguaLanguage.ENGLISH: "en", LinguaLanguage.SPANISH: "es"}
+# Used when a profile has no voice for a language it suddenly needs (e.g. an English
+# phrase inside a Spanish-only profile). Kokoro voices can speak either language.
+_FALLBACK_KOKORO = {"female": "af_heart", "male": "am_michael"}
+
+
+def _lang_of(text: str, min_words: int, margin: float = 0.2) -> str | None:
+    """Language of a span, or None when it is too short or too ambiguous to tell."""
+    if len(text.split()) < min_words or not re.search(r"[A-Za-zÁÉÍÓÚáéíóúÑñ]", text):
+        return None
+    conf = {_LINGUA.get(c.language): c.value for c in _detector.compute_language_confidence_values(text)}
+    en, es = conf.get("en", 0.0), conf.get("es", 0.0)
+    if abs(en - es) < margin:
+        return None
+    return "en" if en > es else "es"
+
+
+def split_languages(text: str, base: str) -> list[tuple[str, str]]:
+    """Split one sentence into (lang, text) runs.
+
+    Quoted spans ("I'd like a coffee") get their own language, even a single word.
+    Unquoted text is checked clause by clause (2+ words); anything unclear keeps
+    the sentence's base language.
+    """
+    # Sentence splitting can cut a quote in two ('Se dice "I like it.' + '" Ahora tú.'):
+    # drop a lone closing quote at the start, close a lone opening quote at the end.
+    if text.count('"') % 2:
+        stripped = text.lstrip()
+        text = stripped[1:] if stripped.startswith('"') else text + '"'
+    runs: list[tuple[str, str]] = []
+    for part in _QUOTED.split(text):
+        if not part.strip():
+            continue
+        if _QUOTED.fullmatch(part):
+            inner = part[1:-1].strip()
+            # Ambiguous quoted word ("do", "me"): when quoting, it is usually the other language.
+            other = "en" if base == "es" else "es"
+            lang = _lang_of(inner, 1, margin=0.2 if len(inner.split()) >= 3 else 0.8)
+            runs.append((lang or other, inner))
+            continue
+        for clause in _CLAUSE.split(part):
+            if clause.strip():
+                runs.append((_lang_of(clause, 2) or base, clause))
+    merged: list[tuple[str, str]] = []
+    for lang, chunk in runs:
+        if merged and merged[-1][0] == lang:
+            merged[-1] = (lang, f"{merged[-1][1]} {chunk}".strip())
+        else:
+            merged.append((lang, chunk.strip()))
+    # Punctuation-only runs (a lone "?") sound odd on their own: attach them to the previous run.
+    out: list[tuple[str, str]] = []
+    for lang, chunk in merged:
+        if out and not re.search(r"\w", chunk):
+            out[-1] = (out[-1][0], out[-1][1] + chunk)
+        else:
+            out.append((lang, chunk))
+    return out
+
+
+class BilingualTTSService(TTSService):
+    """Speaks each sentence with the voice of its language, switching voice and
+    pronunciation inside a sentence for quoted phrases in the other language."""
+
+    Settings = KokoroTTSSettings
+    _settings: Settings
+
+    def __init__(
+        self,
+        *,
+        voices: dict[str, VoiceSpec],
+        default_lang: str,
+        kokoro_dir: Path,
+        piper_dir: Path,
+        gender: str = "female",
+        **kwargs,
+    ):
+        super().__init__(
+            push_start_frame=True,
+            push_stop_frames=True,
+            settings=KokoroTTSSettings(model=None, voice=None, language=Language.EN, speed=1.0),
+            **kwargs,
+        )
+        self._kokoro = get_kokoro(kokoro_dir)
+        self._voices = dict(voices)
+        for lang in ("es", "en"):
+            if lang not in self._voices:
+                self._voices[lang] = self._fallback_voice(gender)
+        self._last_lang = default_lang if default_lang in voices else next(iter(voices))
+        self._rate = 1.0  # changed in-call when the user asks to speak slower / faster
+        self._piper = {
+            spec.id: get_piper(spec.id, piper_dir) for spec in self._voices.values() if spec.engine == "piper"
+        }
+        for spec in self._voices.values():
+            if spec.engine == "kokoro" and spec.id not in self._kokoro.voices:
+                raise ValueError(f"Kokoro voice {spec.id!r} not found")
+
+    def _fallback_voice(self, gender: str) -> VoiceSpec:
+        # Prefer the profile's own Kokoro voice (same timbre, other pronunciation).
+        for spec in self._voices.values():
+            if spec.engine == "kokoro":
+                return spec
+        return VoiceSpec(engine="kokoro", id=_FALLBACK_KOKORO.get(gender, "af_heart"), speed=1.0)
+
+    def can_generate_metrics(self) -> bool:
+        return True
+
+    @property
+    def rate(self) -> float:
+        return self._rate
+
+    def change_rate(self, step: int) -> float:
+        """step -1 slower, +1 faster; returns the new factor."""
+        self._rate = round(min(1.3, max(0.6, self._rate + 0.1 * step)), 2)
+        logger.info(f"{self}: speaking rate x{self._rate}")
+        return self._rate
+
+    def _base_lang(self, text: str) -> str:
+        unquoted = _QUOTED.sub(" ", text)
+        lang = _lang_of(unquoted, 3) or self._last_lang
+        self._last_lang = lang
+        return lang
+
+    async def run_tts(self, text: str, context_id: str) -> AsyncGenerator[Frame, None]:
+        # Emojis and pictographs are not spoken (the model sometimes adds a smiley).
+        text = _EMOJI.sub("", text).strip()
+        if not text:
+            return
+        base = self._base_lang(text)
+        runs = split_languages(text, base)
+        try:
+            await self.start_tts_usage_metrics(text)
+            for lang, chunk in runs:
+                spec = self._voices[lang]
+                # Phrases in the other language are usually examples to learn: say them a bit slower.
+                example = 0.9 if lang != base else 1.0
+                spec = VoiceSpec(engine=spec.engine, id=spec.id, speed=spec.speed * self._rate * example)
+                if spec.engine == "piper":
+                    gen = self._run_piper(chunk, spec, context_id)
+                else:
+                    gen = self._run_kokoro(chunk, lang, spec, context_id)
+                async for frame in gen:
+                    await self.stop_ttfb_metrics()
+                    yield frame
+        except Exception as e:
+            logger.exception(f"{self} TTS error")
+            yield ErrorFrame(error=f"TTS error: {e}")
+        finally:
+            await self.stop_ttfb_metrics()
+
+    async def _run_kokoro(
+        self, text: str, lang: str, spec: VoiceSpec, context_id: str
+    ) -> AsyncGenerator[Frame, None]:
+        stream = self._kokoro.create_stream(text, voice=spec.id, lang=_KOKORO_LANG[lang], speed=spec.speed)
+        async for samples, sample_rate in stream:
+            yield TTSAudioRawFrame(
+                audio=(samples * 32767).astype(np.int16).tobytes(),
+                sample_rate=sample_rate,
+                num_channels=1,
+                context_id=context_id,
+            )
+
+    async def _run_piper(self, text: str, spec: VoiceSpec, context_id: str) -> AsyncGenerator[Frame, None]:
+        voice = self._piper[spec.id]
+        cfg = SynthesisConfig(length_scale=1.0 / max(spec.speed, 0.1))
+
+        def _next(it):
+            try:
+                return next(it)
+            except StopIteration:
+                return None
+
+        async def chunks(iterator) -> AsyncIterator[bytes]:
+            while True:
+                item = await asyncio.to_thread(_next, iterator)
+                if item is None:
+                    return
+                yield item.audio_int16_bytes
+
+        async for frame in self._stream_audio_frames_from_iterator(
+            chunks(voice.synthesize(text, syn_config=cfg)),
+            in_sample_rate=voice.config.sample_rate,
+            context_id=context_id,
+        ):
+            yield frame

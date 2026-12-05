@@ -1,0 +1,36 @@
+# ---- secrets ----
+.env
+*.pem
+*.key
+
+# ---- personal data: memory, conversations, faces, voices ----
+# Local-only profiles (contain details of a real hiring process)
+profiles/entrevistadora-ti.yaml
+data/
+profiles/.history/
+avatar-bench/input/
+avatar-bench/output/
+avatar-bench/reference/
+avatar-bench/forge-job*
+avatar-bench/run-*.sh
+
+# ---- logs and leftovers ----
+*.log
+*.bak
+*.bak-*
+*.orig
+docker-compose.yml.bak*
+
+# ---- build / runtime artifacts ----
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+web/dist/
+web/public/mediapipe/
+
+# ---- OS / editors ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

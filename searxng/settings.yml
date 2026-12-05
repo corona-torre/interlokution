@@ -1,0 +1,12 @@
+# SearXNG (local, free metasearch) used by the avatars for facts they do not know.
+use_default_settings: true
+general:
+  instance_name: avatars-search
+server:
+  # secret_key comes from the SEARXNG_SECRET environment variable (.env)
+  limiter: false
+  image_proxy: false
+  public_instance: false
+search:
+  safe_search: 1
+  formats: [html, json]

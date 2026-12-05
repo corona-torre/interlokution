@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Personal Training · Estudio</title>
+  </head>
+  <body>
+    <header>
+      <h1>Personal Training <span class="phase">Estudio</span></h1>
+      <nav><a href="/">Llamada</a> · <b>Estudio</b></nav>
+    </header>
+
+    <main class="studio">
+      <aside class="panel">
+        <h2>Perfiles</h2>
+        <ul id="profileList" class="plist"></ul>
+        <button id="newProfile" class="primary">+ Nuevo perfil</button>
+      </aside>
+
+      <div class="work">
+      <div class="tabs">
+        <button id="tabProfile" class="tab active">Perfil</button>
+        <button id="tabMemory" class="tab">Memoria</button>
+      </div>
+      <section class="panel form" id="form">
+        <div class="step">
+          <h2>1 · Plantilla de rol</h2>
+          <label>Punto de partida
+            <select id="template"></select>
+          </label>
+          <p class="hint">Rellena el formulario con un rol de ejemplo que luego puedes editar.</p>
+        </div>
+
+        <div class="step">
+          <h2>2 · Identidad</h2>
+          <div class="grid2">
+            <label>Identificador (sin espacios)<input id="pid" placeholder="coach-mx" /></label>
+            <label>Nombre visible<input id="displayName" placeholder="Diego · Coach personal" /></label>
+            <label>Nombre de pila ficticio<input id="name" placeholder="Diego" /></label>
+            <label>Edad<input id="age" type="number" min="18" max="90" /></label>
+            <label>Género
+              <select id="gender"><option value="female">Mujer</option><option value="male">Hombre</option><option value="nonbinary">No binario</option></select>
+            </label>
+            <label>Origen<input id="origin" placeholder="Monterrey, Nuevo León" /></label>
+          </div>
+        </div>
+
+        <div class="step">
+          <h2>3 · Rol y experiencia</h2>
+          <label>Describe el cargo, responsabilidades, experiencia y método
+            <textarea id="role" rows="8" maxlength="2000"></textarea>
+          </label>
+          <div class="counter"><span id="roleCount">0</span> / 2000</div>
+          <details class="hint">
+            <summary>Cómo escribir un buen rol</summary>
+            <p>Describe <b>un cargo y su trasfondo</b>, no un guion ni una persona real.</p>
+            <p>✔ «Eres directora de operaciones, 15 años en logística, MBA; haces simulacros de entrevista y evalúas con honestidad.»</p>
+            <p>✔ «Eres el titular de la presidencia de un país con economía grande; explicas decisiones de política económica.»</p>
+            <p>✘ «Actúa como Donald Trump» · ✘ «Di exactamente: …» · ✘ subir el nombre real de alguien.</p>
+          </details>
+          <label>Objetivo de cada llamada: qué hace con el usuario, paso a paso
+            <textarea id="objective" rows="6" maxlength="2000" placeholder="Ej.: Entrevistas al usuario como candidato a la vacante X. Haz una pregunta a la vez…"></textarea>
+          </label>
+          <p class="hint">El rol dice <b>quién es</b>; el objetivo dice <b>qué hace en la llamada</b>. Si falta el objetivo, el avatar actúa según su biografía.</p>
+          <label>Entorno: organización, puesto, productos, sistemas, datos que el avatar debe conocer
+            <textarea id="context" rows="8" maxlength="5000" placeholder="Empresa, sector, clientes, sistemas que usa, la vacante, los requisitos…"></textarea>
+          </label>
+          <p class="hint">Rol = quién es · Objetivo = qué hace en la llamada · Entorno = el mundo en el que trabaja.</p>
+          <label>Tácticas: qué hace en cada situación (una por línea, «Si…: …»)
+            <textarea id="tactics" rows="5" placeholder="Si se equivoca: valida su idea, corrige un solo error y pide que repita.&#10;Si se queda callado: dale el inicio de la frase."></textarea>
+          </label>
+          <label>Cierre de turno (opcional)
+            <input id="turnClose" placeholder="Termina casi siempre con una pregunta sencilla o un pequeño reto." />
+          </label>
+          <label>Alcance
+            <select id="scope">
+              <option value="role">Limitado a su rol (charla cotidiana breve y vuelve al tema)</option>
+              <option value="general">Conversación general (avatar cotidiano)</option>
+            </select>
+          </label>
+          <label>Estilo (una idea por línea)<textarea id="styleNotes" rows="3"></textarea></label>
+          <label>Nunca (una idea por línea)<textarea id="never" rows="3"></textarea></label>
+        </div>
+
+        <div class="step">
+          <h2>4 · Personalidad</h2>
+          <div id="sliders" class="sliders"></div>
+        </div>
+
+        <div class="step">
+          <h2>5 · Idiomas</h2>
+          <div class="grid2">
+            <label>Idioma por defecto
+              <select id="defaultLang"><option value="es-MX">Español de México</option><option value="en">Inglés</option></select>
+            </label>
+            <div>
+              <span class="lbl">Permitidos</span>
+              <label class="row"><input type="checkbox" id="allowEs" /> Español de México</label>
+              <label class="row"><input type="checkbox" id="allowEn" /> Inglés</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <h2>6 · Voz</h2>
+          <p class="hint">Solo voces sintéticas de la biblioteca: no se clonan voces de personas.
+            Si el avatar mezcla idiomas en una frase, cada parte se pronuncia con la voz de su idioma.</p>
+          <label class="row"><input type="checkbox" id="voiceShared" /> Misma voz en ambos idiomas
+            (solo voces Kokoro: conserva el timbre y cambia la pronunciación; ideal para profesores)</label>
+          <div class="voice" data-lang="es">
+            <span class="lbl">Español</span>
+            <select class="vsel"></select>
+            <label class="inline">Velocidad <input class="vspeed" type="range" min="0.6" max="1.3" step="0.05" value="1" /></label>
+            <button class="vplay">▶ Escuchar</button>
+          </div>
+          <div class="voice" data-lang="en">
+            <span class="lbl">Inglés</span>
+            <select class="vsel"></select>
+            <label class="inline">Velocidad <input class="vspeed" type="range" min="0.6" max="1.3" step="0.05" value="1" /></label>
+            <button class="vplay">▶ Escuchar</button>
+          </div>
+        </div>
+
+        <div class="step">
+          <h2>7 · Sesión</h2>
+          <label>Ritmo de turnos: cuánto espera antes de responder
+            <select id="turnPace">
+              <option value="agil">Ágil: charla rápida</option>
+              <option value="normal">Normal</option>
+              <option value="pausado">Pausado: te deja pensar (entrevistas, terapia, clases)</option>
+            </select>
+          </label>
+          <label>Cómo saluda al iniciar<textarea id="greeting" rows="2"></textarea></label>
+          <label class="row"><input type="checkbox" id="perception" /> Usar señales de la cámara (sonrisa, asentir, mirada)</label>
+        </div>
+
+        <div class="step">
+          <h2>8 · Apariencia</h2>
+          <p class="hint">Describe el aspecto y genera 4 caras inventadas; elige una. Nunca describas ni compares con
+            una persona real. Mientras se generan (2 a 4 min) no hagas llamadas: la GPU se usa para esto.</p>
+          <label>Descripción del aspecto<textarea id="lookPrompt" rows="3" placeholder="Cabello corto oscuro, barba corta, ropa deportiva, sonrisa amable, gimnasio luminoso de fondo"></textarea></label>
+          <div class="actions"><button id="forge">Generar 4 caras</button><span id="forgeMsg" class="msg"></span></div>
+          <div id="faces" class="faces"></div>
+          <p class="hint">Cara elegida: <span id="faceChosen">ninguna</span></p>
+        </div>
+
+        <div class="actions sticky">
+          <button id="save" class="primary">Guardar</button>
+          <button id="delete" class="danger">Eliminar</button>
+          <span id="msg" class="msg"></span>
+        </div>
+      </section>
+
+      <section class="panel form" id="memPane" hidden>
+        <div class="step">
+          <h2>Memoria de <span id="memWho"></span></h2>
+          <p class="hint">Lo que este avatar recuerda de ti. Es solo suyo: ningún otro avatar lo ve. Todo se queda en tu
+            disco. Los recuerdos se fortalecen cuando se repiten y se debilitan con el tiempo; lo poco importante que
+            se desvanece pasa al archivo.</p>
+          <div class="actions">
+            <a id="memExport" class="button" download>Exportar (JSON)</a>
+            <button id="memWipe" class="danger">Borrar toda su memoria</button>
+            <span id="memMsg" class="msg"></span>
+          </div>
+        </div>
+        <div class="step"><h2>Lo que sabe de ti</h2><div id="memFactsTbl"></div></div>
+        <div class="step"><h2>Cómo trabajar contigo</h2>
+          <p class="hint">Nivel, preferencias, errores que se repiten y plan en curso. Se aprende al colgar cada llamada.</p>
+          <div id="memProcs"></div></div>
+        <div class="step"><h2>Temas pendientes</h2><div id="memThreads"></div></div>
+        <div class="step"><h2>Llamadas</h2><div id="memEpisodes"></div></div>
+        <details class="step"><summary>Archivo (<span id="memArchCount">0</span>)</summary><div id="memArchive"></div></details>
+      </section>
+      </div>
+    </main>
+
+    <audio id="preview"></audio>
+    <script type="module" src="/src/studio.js"></script>
+  </body>
+</html>
