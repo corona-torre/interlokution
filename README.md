@@ -47,7 +47,7 @@ Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HT
 | **Retomar o empezar de cero** | Antes de llamar eliges si continúa donde se quedaron o si la llamada empieza sin usar la memoria. |
 | **Búsqueda web local** | Si el avatar no sabe algo actual, busca en internet (metabuscador local) y responde con la información. |
 | **Percepción por cámara** | Detecta en tu navegador sonrisa, ceño fruncido, asentir, negar, bostezos y mirada; el avatar lo usa con tacto y al cerrar te da retroalimentación de presencia. No se envía video. |
-| **Interfaz tipo Meet** | Lista de contactos, precarga del avatar mientras eliges, cronómetro, subtítulos, transcripción, panel de latencias, controles de micrófono, cámara y dispositivos. |
+| **Interfaz tipo Meet** | Lista de contactos, precarga del avatar mientras eliges, cronómetro, subtítulos (apagados por defecto), transcripción, panel de latencias, controles de micrófono, cámara y dispositivos. |
 | **Control por voz** | "Más despacio" / "más rápido" ajusta la voz; "ya puedes colgar", "adiós" o "seguimos mañana" terminan la llamada tras la despedida; "olvida eso" borra un dato de la memoria. |
 
 ### Avatares incluidos (ejemplos)
@@ -487,7 +487,8 @@ Medido con RTX 4070 12 GB, 32 GB RAM, Windows 11 + WSL2:
 | Avatar: generación de un bloque (24 cuadros = 0.96 s de video) | ~0.79 s con restauración cada 3 cuadros |
 | Restauración facial por rostro (GFPGAN bf16) | ~18 ms |
 | Contestar con el avatar ya cargado | ~5–7 s (incluye 4.5 s de tono mínimo) |
-| Contestar en frío (avatar descargado) | **~10–16 s con voz y foto**; el video se incorpora solo cuando termina de cargar (~90–110 s), al inicio de una respuesta |
+| Contestar con todo cargado (página abierta antes de llamar) | ~5–10 s |
+| Contestar en frío (avatar y voz descargados) | Suena hasta que todo está listo: ~90–110 s el video + ~25–50 s la voz natural. Contesta ya con video y su voz. |
 | Respuesta con búsqueda web | ~2–3 s extra |
 | Respuesta normal (fin de tu frase → inicio de su voz) | Se ve en el panel *Latencia*; objetivo < 1 s de procesamiento |
 
@@ -602,7 +603,7 @@ Ahorro de recursos fuera de la llamada:
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | La llamada no conecta o no hay audio | WebRTC no atraviesa la red de Docker | `docker compose logs turn runtime`; prueba `ICE_MODE=direct` en `.env`. |
-| Contesta solo con foto y voz al principio | El avatar estaba descargado (frío) | Normal: el video aparece solo en ~1.5 min. Abre la página antes de llamar: la precarga lo adelanta. |
+| Suena mucho antes de contestar | El avatar o la voz natural estaban descargados (frío) | Normal: contesta cuando video y voz están listos. Abre la página antes de llamar: la precarga lo adelanta (el panel de contactos muestra el estado). |
 | "Video del avatar sin memoria" | Otra app ocupa la GPU | Cierra juegos/editores/otros modelos; revisa con `nvidia-smi`. |
 | Contesta solo con voz | El avatar no cargó a tiempo o el perfil no tiene imagen | Revisa `docker compose logs avatar` y `look.image`. |
 | Todo va lento, Windows se traba | La VRAM se desbordó a memoria compartida | No uses un LLM más grande en 12 GB; deja Kokoro en CPU; cierra apps con GPU. |

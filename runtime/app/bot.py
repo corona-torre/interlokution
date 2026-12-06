@@ -318,6 +318,7 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
     avatar = AvatarBridge(
         config.AVATAR_URL if with_video else "", face, on_speech_ready=speech_ready, on_notice=notice
     )
+    tts.on_waiting_for_voice = avatar.greeting_written
 
     pipeline = Pipeline(
         [

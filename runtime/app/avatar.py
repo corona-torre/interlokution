@@ -40,9 +40,6 @@ SR = 16000
 # "ringing" (the page waits for speech_ready) while this bridge retries; only after this long
 # does it give up and fall back to a voice-only call.
 CONNECT_WAIT_SECS = 240
-# If the video is still loading after this long, answer with voice (and the photo) and let the
-# video join the call when it is ready, instead of ringing for up to two minutes.
-VOICE_FIRST_SECS = 10
 FPS = 25
 SIZE = 512
 
@@ -75,11 +72,10 @@ class AvatarBridge(FrameProcessor):
         self._pre: list[TTSAudioRawFrame] = []
         self._connect_task = None
         self._greeting_audio = asyncio.Event()
-        # Voice-first: TTS goes straight to the call until the video is up AND she is not
-        # mid-sentence, so two voices never overlap when the lip-synced video takes over.
+        # Lip-synced speech switches on at a reply boundary if the video joins mid-call (never
+        # mid-sentence), e.g. after a lost link is re-established.
         self._route = True
         self._bot_speaking = False
-        self._voice_first_task = None
 
     async def open_gate(self) -> None:
         if self._gate_open:
@@ -88,6 +84,11 @@ class AvatarBridge(FrameProcessor):
         held, self._held = self._held, []
         for f in held:
             await self.push_frame(f)
+
+    def greeting_written(self) -> None:
+        """The greeting text exists (its audio may still wait for the natural voice): the avatar
+        can start loading now instead of waiting for that audio."""
+        self._greeting_audio.set()
 
     async def _speech_ready(self) -> None:
         if not self._speech_ready_sent and self._on_speech_ready:
@@ -166,9 +167,6 @@ class AvatarBridge(FrameProcessor):
 
     async def _close(self) -> None:
         self.active = False
-        if self._voice_first_task:
-            await self.cancel_task(self._voice_first_task)
-            self._voice_first_task = None
         if self._connect_task:
             await self.cancel_task(self._connect_task)
             self._connect_task = None
@@ -189,8 +187,6 @@ class AvatarBridge(FrameProcessor):
         if isinstance(frame, StartFrame):
             await self.push_frame(frame, direction)
             self._connect_task = self.create_task(self._connect_loop())
-            if self._connecting:
-                self._voice_first_task = self.create_task(self._voice_first())
             return
         if isinstance(frame, BotStartedSpeakingFrame):
             self._bot_speaking = True
@@ -229,17 +225,6 @@ class AvatarBridge(FrameProcessor):
             return
 
         await self.push_frame(frame, direction)
-
-    async def _voice_first(self) -> None:
-        await asyncio.sleep(VOICE_FIRST_SECS)
-        if not (self._connecting and not self.active):
-            return
-        logger.info(f"Avatar video still loading after {VOICE_FIRST_SECS}s: answering with voice; "
-                    "the video joins when ready")
-        self._connecting, self._route = False, False
-        pre, self._pre = self._pre, []
-        for f in pre:
-            await self._handle_tts(f)
 
     async def _handle_tts(self, frame: TTSAudioRawFrame) -> None:
         if self.active and not self._route and not self._bot_speaking:

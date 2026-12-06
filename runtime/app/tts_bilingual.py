@@ -40,6 +40,9 @@ from pipecat.transcriptions.language import Language
 from app.profiles import Profile, VoiceSpec
 
 _KOKORO_LANG = {"en": "en-us", "es": "es"}
+# The call rings until everything is ready: the greeting waits this long for the natural voice
+# (it loads after the avatar) before falling back to Kokoro/Piper.
+NATURAL_WAIT_SECS = 180
 
 # ---- process-wide model cache ---------------------------------------------
 
@@ -208,6 +211,8 @@ class BilingualTTSService(TTSService):
         self._use_natural = False      # decided at the start of each reply
         self._reply_start = True       # the greeting is the first reply
         self._natural_warned = False
+        self._greeting = True
+        self.on_waiting_for_voice = None  # set by the bot: lets the avatar load meanwhile
         self._http: aiohttp.ClientSession | None = None
 
     def _fallback_voice(self, gender: str) -> VoiceSpec:
@@ -241,6 +246,20 @@ class BilingualTTSService(TTSService):
             if not self._natural_warned:
                 self._natural_warned = True
                 logger.warning(f"{self}: natural voice service unreachable ({e!r}); Kokoro/Piper")
+        return False
+
+    async def _wait_natural(self) -> bool:
+        """Greeting only: wait (the page keeps ringing) until the natural voice is ready."""
+        if self.on_waiting_for_voice:
+            self.on_waiting_for_voice()
+        logger.info(f"{self}: greeting waits for the natural voice (up to {NATURAL_WAIT_SECS}s)")
+        deadline = asyncio.get_running_loop().time() + NATURAL_WAIT_SECS
+        while asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(2)
+            if await self._natural_ready():
+                logger.info(f"{self}: natural voice ready")
+                return True
+        logger.warning(f"{self}: natural voice not ready after {NATURAL_WAIT_SECS}s; Kokoro/Piper")
         return False
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
@@ -307,6 +326,9 @@ class BilingualTTSService(TTSService):
             self._reply_start = False
             if self._designed:
                 self._use_natural = await self._natural_ready()
+                if not self._use_natural and self._greeting:
+                    self._use_natural = await self._wait_natural()
+            self._greeting = False
         try:
             await self.start_tts_usage_metrics(text)
             if self._use_natural:

@@ -27,7 +27,8 @@ flowchart LR
 
 ### En la llamada
 
-- El runtime decide **al inicio de cada respuesta** si usa la voz natural (servicio listo y voz creada) o la de respaldo. Así la voz nunca cambia a media frase; si la voz natural termina de cargar durante la llamada, entra en la siguiente respuesta.
+- **La llamada suena hasta que todo está listo**: el saludo espera a la voz natural (hasta 180 s; mientras tanto el avatar termina de cargar) y contesta ya con video y su voz.
+- Después, el runtime decide **al inicio de cada respuesta** si usa la voz natural o la de respaldo, así la voz nunca cambia a media frase (por ejemplo, si el servicio falla y vuelve).
 - La **primera frase** de cada respuesta se dice en dos partes (hasta la primera coma y el resto), para empezar a hablar antes.
 - Si una frase falla, esa frase y el resto de la respuesta se dicen con Kokoro/Piper.
 - Las frases en otro idioma dentro de una respuesta (por ejemplo, ejemplos en inglés de Claire) se pronuncian en ese idioma con la misma voz.
