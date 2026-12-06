@@ -32,6 +32,7 @@ VOICES_DIR = Path(os.environ.get("VOICES_DIR", "/data/voices"))
 BASE_MODEL = os.environ.get("TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-Base")
 DESIGN_MODEL = os.environ.get("TTS_DESIGN_MODEL", "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign")
 IDLE_UNLOAD_SECS = float(os.environ.get("TTS_IDLE_UNLOAD_SECS", "600"))
+MAX_GB = float(os.environ.get("TTS_MAX_GB", "2.6"))
 LANGS = {"es": "Spanish", "en": "English"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 
@@ -89,6 +90,10 @@ def _load() -> None:
     t0 = time.time()
     free = torch.cuda.mem_get_info()[0] / 2**30
     logger.info(f"Loading {BASE_MODEL} ({free:.1f} GB free on the GPU)")
+    # Guard rail: never take more than TTS_MAX_GB of the shared card. Past it a sentence fails (the
+    # runtime says it with Kokoro) instead of the whole GPU spilling into slow shared memory.
+    total = torch.cuda.get_device_properties(0).total_memory / 2**30
+    torch.cuda.set_per_process_memory_fraction(min(1.0, MAX_GB / total))
     _model = Qwen3TTSModel.from_pretrained(_local(BASE_MODEL), device_map="cuda:0", dtype=torch.bfloat16)
     offload_text_embedding(_model)  # ~600 MB less on the GPU
     accelerate_all(_model)
@@ -161,6 +166,11 @@ def _speak(vid: str, text: str, lang: str) -> tuple[np.ndarray, int]:
             wavs, sr = _model.generate_voice_clone(text=text, language=LANGS[lang], voice_clone_prompt=_prompt(vid))
             return wavs[0], sr
         finally:
+            # Long sentences need more working memory; PyTorch keeps it reserved afterwards. On a
+            # full 12 GB card that pushed the LLM into shared memory (a reply took >1 min), so give
+            # it back after each sentence (~ms).
+            if torch.cuda.memory_reserved() - torch.cuda.memory_allocated() > 200 * 2**20:
+                torch.cuda.empty_cache()
             S["busy"] = False
             S["last_used"] = time.time()
 

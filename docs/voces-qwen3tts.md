@@ -42,7 +42,9 @@ Para que todo quepa en 12 GB durante una llamada:
 | Ajuste | Ahorro |
 | --- | --- |
 | La tabla de palabras del texto (151 936 × 2048, ~600 MB) vive en RAM: solo se leen unas filas por frase. | ~0.6 GB |
-| Tras el calentamiento se devuelve la memoria reservada sin usar (`torch.cuda.empty_cache`). | ~0.5 GB |
+| Tras el calentamiento **y tras cada frase** se devuelve la memoria reservada sin usar (`torch.cuda.empty_cache`): las frases largas la hacían crecer a 2.5 GB, la tarjeta se llenaba y el LLM se desbordaba a memoria compartida (una respuesta tardó más de 1 min). | ~0.5–0.8 GB |
+| Las frases de más de 14 palabras se dicen por partes (en comas o conjunciones): la memoria de la voz crece con la duración del audio. | picos menores |
+| Tope duro `TTS_MAX_GB` (2.6 GB): si una frase lo pasara, falla esa frase y se dice con Kokoro, en vez de frenar todo. | seguridad |
 | Contexto del LLM de 16384 → **8192** tokens (`OLLAMA_CONTEXT_LENGTH`). En llamadas muy largas Ollama descarta los turnos más viejos, nunca el prompt del sistema; la memoria de largo plazo guarda la llamada completa. | ~0.7 GB |
 
 Uso medido en llamada (RTX 4070 12 GB): avatar + GFPGAN ~4.5 GB, Whisper ~1.5 GB, LLM 3.3 GB, voz natural **~1.8 GB**, sistema ~1.3 GB → **~11.5 GB**.

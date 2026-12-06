@@ -306,15 +306,21 @@ class BilingualTTSService(TTSService):
             yield TTSAudioRawFrame(audio=pcm[i:i + step], sample_rate=sr, num_channels=1, context_id=context_id)
 
     @staticmethod
-    def _quick_first(runs: list[tuple[str, str]]) -> list[tuple[str, str]]:
-        """First sentence of a reply: speak its first clause on its own, so the voice starts sooner."""
-        if not runs:
-            return runs
-        lang, chunk = runs[0]
-        m = re.search(r"[,;:]\s+", chunk)
-        if m and len(chunk[: m.start()].split()) >= 3 and len(chunk[m.end():].split()) >= 3:
-            return [(lang, chunk[: m.end()].strip()), (lang, chunk[m.end():].strip()), *runs[1:]]
-        return runs
+    def _short_runs(runs: list[tuple[str, str]], max_words: int = 14) -> list[tuple[str, str]]:
+        """Natural voice: long sentences are said in clauses. Its GPU memory grows with the length of
+        the audio, and on a full 12 GB card a long sentence pushed the LLM into shared memory."""
+        out = []
+        for lang, chunk in runs:
+            while len(chunk.split()) > max_words:
+                cuts = [m.end() for m in re.finditer(r"[,;:]\s+|\s+(?=(y|o|pero|que|porque|and|but|or|so)\s)", chunk)
+                        if 4 <= len(chunk[: m.end()].split()) <= max_words and len(chunk[m.end():].split()) >= 3]
+                if not cuts:
+                    break
+                cut = cuts[-1]
+                out.append((lang, chunk[:cut].strip()))
+                chunk = chunk[cut:].strip()
+            out.append((lang, chunk))
+        return out
 
     def can_generate_metrics(self) -> bool:
         return True
@@ -355,7 +361,7 @@ class BilingualTTSService(TTSService):
             await self.start_tts_usage_metrics(text)
             if self._use_natural:
                 try:
-                    for lang, chunk in runs:
+                    for lang, chunk in self._short_runs(runs):
                         async for frame in self._run_natural(chunk, lang, context_id):
                             await self.stop_ttfb_metrics()
                             yield frame

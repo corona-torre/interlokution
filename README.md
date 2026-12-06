@@ -537,6 +537,7 @@ Ahorro de recursos fuera de la llamada:
 | runtime | `ONNX_PROVIDER` | `CPUExecutionProvider` | Kokoro en CPU para liberar la GPU. |
 | runtime | `TTS_URL` | `http://tts:7890` | Servicio de voz natural; vacío = solo Kokoro/Piper. |
 | tts | `TTS_IDLE_UNLOAD_SECS` | `600` | Descargar la voz natural tras N segundos sin uso. |
+| tts | `TTS_MAX_GB` | `2.6` | Tope de memoria de video de la voz: si una frase lo pasaría, esa frase se dice con Kokoro en vez de desbordar la tarjeta (con desborde el LLM tardaba más de un minuto). |
 | tts | `TTS_MODEL` / `TTS_DESIGN_MODEL` | 0.6B Base / 1.7B VoiceDesign | Modelos de Qwen3-TTS. |
 | runtime | `WHISPER_MODEL` / `WHISPER_COMPUTE` | turbo / `int8_float16` | Modelo y precisión de Whisper. |
 | runtime | `USER_TZ` | `America/Monterrey` | Zona horaria para que el avatar sepa la fecha y hora. |
