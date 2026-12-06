@@ -14,6 +14,30 @@ from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_stop.turn_analyzer_user_turn_stop_strategy import TurnAnalyzerUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
+from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame, VADUserStartedSpeakingFrame
+from pipecat.turns.user_start.min_words_user_turn_start_strategy import MinWordsUserTurnStartStrategy
+from pipecat.turns.user_start.vad_user_turn_start_strategy import VADUserTurnStartStrategy
+
+
+class _ListeningVADStart(VADUserTurnStartStrategy):
+    """Voice starts the user's turn at once only while the avatar is NOT speaking. While she speaks,
+    the turn (and the interruption) needs 3+ transcribed words (MinWords below), so "mm-hmm", "ajá"
+    or "sí" while listening to her no longer cut her off mid-sentence."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._bot_speaking = False
+
+    async def handle_user_turn_started(self):
+        self._bot_speaking = False
+
+    async def process_frame(self, frame):
+        if isinstance(frame, BotStartedSpeakingFrame):
+            self._bot_speaking = True
+        elif isinstance(frame, BotStoppedSpeakingFrame):
+            self._bot_speaking = False
+        elif isinstance(frame, VADUserStartedSpeakingFrame) and not self._bot_speaking:
+            await self.report_user_turn_started()
 from pipecat.frames.frames import LLMMessagesAppendFrame, LLMTextFrame, TTSSpeakFrame
 from pipecat.processors.frameworks.rtvi import RTVIObserver, RTVIProcessor
 from pipecat.pipeline.pipeline import Pipeline
@@ -115,6 +139,7 @@ def _turn_strategies(profile: Profile) -> UserTurnStrategies:
     pace = TURN_PACES[profile.turn_pace]
     logger.info(f"Turn pace {profile.turn_pace}: {pace}")
     return UserTurnStrategies(
+        start=[_ListeningVADStart(), MinWordsUserTurnStartStrategy(min_words=3, use_interim=False)],
         stop=[
             TurnAnalyzerUserTurnStopStrategy(
                 turn_analyzer=LocalSmartTurnAnalyzerV3(params=SmartTurnParams(stop_secs=pace["max_silence"]))
