@@ -247,6 +247,9 @@ def _norm(text: str) -> str:
     return " ".join(_NORM.sub(" ", text.lower()).split())
 
 
+_GREETING = re.compile(r"^(hola|buen[oa]s? (d[ií]as|tardes|noches)|good (morning|afternoon|evening)|hi|hello)\b")
+
+
 class RepeatFilter(FrameProcessor):
     """Between the LLM and the TTS. A small LLM can ignore every instruction and say the same sentence
     again and again; this never lets a sentence it already said in this call (4+ words, ~identical)
@@ -270,11 +273,12 @@ class RepeatFilter(FrameProcessor):
         self._dropped_q = ""
         self._kept_q = False
         self._retried_at = -1
+        self._said_short: set[str] = set()
 
     def _is_repeat(self, sentence: str) -> bool:
         n = _norm(sentence)
         if len(n.split()) < 4:
-            return False
+            return bool(_GREETING.match(n)) and n in self._said_short
         return any(n == p or SequenceMatcher(None, n, p).ratio() > 0.85 for p in self._said)
 
     async def _emit(self, sentence: str, direction: FrameDirection) -> None:
@@ -311,6 +315,12 @@ class RepeatFilter(FrameProcessor):
                 for x in re.split(r"(?<=[.!?…])\s+", _text(m))
                 if len(x.split()) >= 4
             ]
+            self._said_short = {
+                _norm(x)
+                for m in self._get_messages()
+                if m.get("role") == "assistant"
+                for x in re.split(r"(?<=[.!?…,])\s+", _text(m))
+            }
             self._buf, self._dropped_q, self._kept_q = "", "", False
             await self.push_frame(frame, direction)
             return

@@ -14,7 +14,8 @@ from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_stop.turn_analyzer_user_turn_stop_strategy import TurnAnalyzerUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
-from pipecat.frames.frames import LLMMessagesAppendFrame, TTSSpeakFrame
+from pipecat.frames.frames import LLMMessagesAppendFrame, LLMTextFrame, TTSSpeakFrame
+from pipecat.processors.frameworks.rtvi import RTVIObserver, RTVIProcessor
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -51,6 +52,30 @@ _WHISPER_CACHE: dict[tuple[str, str, str], WhisperModel] = {}
 WHISPER_IDLE_UNLOAD_SECS = 600
 _calls = {"active": 0, "last_end": 0.0, "unloader": None}
 
+
+
+class _SpokenTextObserver(RTVIObserver):
+    """The page's chat shows the bot text from the repeat filter only. Without this it got every
+    sentence twice (the LLM's raw tokens and the filter's sentence) plus sentences that were dropped
+    as repeats and never spoken."""
+
+    def __init__(self, *args, text_source=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._text_source = text_source
+
+    async def on_push_frame(self, data):
+        if isinstance(data.frame, LLMTextFrame) and data.source is not self._text_source:
+            return
+        await super().on_push_frame(data)
+
+
+class _SpokenTextRTVI(RTVIProcessor):
+    def __init__(self, text_source, **kwargs):
+        super().__init__(**kwargs)
+        self._text_source = text_source
+
+    def create_rtvi_observer(self, *, params=None, **kwargs):
+        return _SpokenTextObserver(self, params=params, text_source=self._text_source, **kwargs)
 
 async def _whisper_unloader() -> None:
     import gc
@@ -298,6 +323,14 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
             "cada turno." if presence else "")
         content = base_prompt + facts + (PERCEPTION_HEADER + hint if hint else "") + presence_block + now_block()
         messages[0] = {"role": "system", "content": content}
+        # The greeting cue stays in the context; once she greeted, make it inert so the small model
+        # does not greet again on the next turn (seen: "¡Buenas tardes! Soy Ernesto..." twice).
+        for i, m in enumerate(messages[1:], 1):
+            c = str(m.get("content") or "")
+            if m.get("role") == "user" and c.startswith("[La videollamada acaba de comenzar") and any(
+                    x.get("role") == "assistant" for x in messages[i + 1:]):
+                messages[i] = {"role": "user", "content": "[La videollamada comenzó y ya saludaste: no vuelvas a "
+                               "saludar ni a presentarte; responde a lo que el usuario dice.]"}
         # The steering note goes LAST, right after the user's words: a 4B model ignores it at the top of a
         # long system prompt. Old notes are removed so they never pile up in the history.
         messages = [m for i, m in enumerate(messages)
@@ -319,6 +352,7 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
         config.AVATAR_URL if with_video else "", face, on_speech_ready=speech_ready, on_notice=notice
     )
     tts.on_waiting_for_voice = avatar.greeting_written
+    avatar.tts_state = tts  # natural voice: whole reply synthesized before the avatar animates it
 
     pipeline = Pipeline(
         [
@@ -340,6 +374,7 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
+        rtvi_processor=_SpokenTextRTVI(repeat_filter),
     )
 
     # While the page "rings", the greeting is generated (text, voice, avatar video) but held in

@@ -31,7 +31,14 @@ from piper.download_voices import download_voice
 
 import aiohttp
 
-from pipecat.frames.frames import ErrorFrame, Frame, LLMFullResponseStartFrame, TTSAudioRawFrame
+from pipecat.frames.frames import (
+    ErrorFrame,
+    Frame,
+    InterruptionFrame,
+    LLMFullResponseEndFrame,
+    LLMFullResponseStartFrame,
+    TTSAudioRawFrame,
+)
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.kokoro.tts import KOKORO_MODEL_URL, KOKORO_VOICES_URL, KokoroTTSSettings
 from pipecat.services.tts_service import TTSService
@@ -212,6 +219,8 @@ class BilingualTTSService(TTSService):
         self._reply_start = True       # the greeting is the first reply
         self._natural_warned = False
         self._greeting = True
+        self._text_open = False
+        self._in_tts = 0
         self.on_waiting_for_voice = None  # set by the bot: lets the avatar load meanwhile
         self._http: aiohttp.ClientSession | None = None
 
@@ -262,9 +271,21 @@ class BilingualTTSService(TTSService):
         logger.warning(f"{self}: natural voice not ready after {NATURAL_WAIT_SECS}s; Kokoro/Piper")
         return False
 
+    @property
+    def natural_active(self) -> bool:
+        return self._use_natural
+
+    @property
+    def reply_pending(self) -> bool:
+        """The LLM is still writing this reply, or a sentence of it is being synthesized."""
+        return self._text_open or self._in_tts > 0
+
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         if isinstance(frame, LLMFullResponseStartFrame):
             self._reply_start = True
+            self._text_open = True
+        elif isinstance(frame, (LLMFullResponseEndFrame, InterruptionFrame)):
+            self._text_open = False
         await super().process_frame(frame, direction)
 
     async def cleanup(self):
@@ -329,11 +350,12 @@ class BilingualTTSService(TTSService):
                 if not self._use_natural and self._greeting:
                     self._use_natural = await self._wait_natural()
             self._greeting = False
+        self._in_tts += 1
         try:
             await self.start_tts_usage_metrics(text)
             if self._use_natural:
                 try:
-                    for lang, chunk in (self._quick_first(runs) if first else runs):
+                    for lang, chunk in runs:
                         async for frame in self._run_natural(chunk, lang, context_id):
                             await self.stop_ttfb_metrics()
                             yield frame
@@ -357,6 +379,7 @@ class BilingualTTSService(TTSService):
             logger.exception(f"{self} TTS error")
             yield ErrorFrame(error=f"TTS error: {e}")
         finally:
+            self._in_tts -= 1
             await self.stop_ttfb_metrics()
 
     async def _run_kokoro(

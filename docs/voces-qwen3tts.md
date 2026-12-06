@@ -29,7 +29,7 @@ flowchart LR
 
 - **La llamada suena hasta que todo está listo**: el saludo espera a la voz natural (hasta 180 s; mientras tanto el avatar termina de cargar) y contesta ya con video y su voz.
 - Después, el runtime decide **al inicio de cada respuesta** si usa la voz natural o la de respaldo, así la voz nunca cambia a media frase (por ejemplo, si el servicio falla y vuelve).
-- La **primera frase** de cada respuesta se dice en dos partes (hasta la primera coma y el resto), para empezar a hablar antes.
+- **La respuesta completa se genera antes de animarla**: la voz y el avatar comparten la GPU; si la voz genera la frase siguiente mientras el avatar anima la actual, ambos van más lento que el tiempo real (bloques de 1.0–1.8 s para 0.96 s de video: cortes de audio y parpadeo a saltos). Por eso el avatar recibe el audio de toda la respuesta cuando la voz termina (o al juntar 25 s / esperar 20 s), y lo anima con la GPU para él solo (~0.8 s por bloque, fluido).
 - Si una frase falla, esa frase y el resto de la respuesta se dicen con Kokoro/Piper.
 - Las frases en otro idioma dentro de una respuesta (por ejemplo, ejemplos en inglés de Claire) se pronuncian en ese idioma con la misma voz.
 
@@ -70,7 +70,7 @@ Factor de tiempo real (RTF) = tiempo de generación ÷ duración del audio (< 1 
 | Acelerado, durante una llamada (avatar generando video + LLM) | **~0.75** (frases muy cortas: ~1 s mínimo) |
 
 - El video del avatar se mantiene a 25 fps.
-- Frente a Kokoro, cada respuesta empieza a sonar ~1–2 s más tarde (la frase se genera completa antes de sonar). Mejora pendiente: *streaming* del audio y caché del prefijo de la voz.
+- Del fin de tu frase al inicio de su voz: ~5–9 s (LLM ~1–2 s + voz de toda la respuesta a ~0.5× tiempo real + primer bloque del avatar ~1–2.5 s). Más lento que Kokoro, pero sin cortes. Mejora pendiente: empezar a animar en cuanto el audio acumulado alcance para cubrir lo que falta generar, y caché del prefijo de la voz.
 - "Más despacio / más rápido" por voz solo ajusta Kokoro/Piper por ahora.
 
 ## Crear o cambiar una voz

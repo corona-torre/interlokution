@@ -76,6 +76,15 @@ class AvatarBridge(FrameProcessor):
         # mid-sentence), e.g. after a lost link is re-established.
         self._route = True
         self._bot_speaking = False
+        # Natural voice: its model shares the GPU with the avatar. Synthesizing the next sentence
+        # while the avatar animates the current one made both slower than real time (chunks of
+        # 1.0-1.8 s for 0.96 s of video: stutter, then bursts). So a reply's audio is collected
+        # while the TTS works alone, then the avatar animates it with the GPU to itself.
+        self.tts_state = None  # the TTS service (natural_active, reply_pending)
+        self._reply_buf: list[TTSAudioRawFrame] = []
+        self._reply_t0 = 0.0
+        self._reply_last = 0.0
+        self._reply_task = None
 
     async def open_gate(self) -> None:
         if self._gate_open:
@@ -199,6 +208,7 @@ class AvatarBridge(FrameProcessor):
         if isinstance(frame, InterruptionFrame):
             self._held.clear()
             self._pre.clear()
+            self._reply_buf.clear()
             self._epoch += 1
             self._voice.clear()  # stop talking now; idle frames keep the face alive
             if self.active:
@@ -211,7 +221,7 @@ class AvatarBridge(FrameProcessor):
         if isinstance(frame, LLMFullResponseStartFrame) and self.active:
             # The LLM starts writing: pause idle generation so it gets the whole GPU.
             try:
-                await self._ws.send(json.dumps({"type": "hold", "secs": 8}))
+                await self._ws.send(json.dumps({"type": "hold", "secs": 20}))
             except Exception:
                 pass
             await self.push_frame(frame, direction)
@@ -230,6 +240,32 @@ class AvatarBridge(FrameProcessor):
         if self.active and not self._route and not self._bot_speaking:
             self._route = True
             logger.info("Avatar: video ready, lip-synced speech from this reply on")
+        if self.active and self._route and self.tts_state is not None and self.tts_state.natural_active:
+            now = time.monotonic()
+            if not self._reply_buf:
+                self._reply_t0 = now
+            self._reply_buf.append(frame)
+            self._reply_last = now
+            if self._reply_task is None or self._reply_task.done():
+                self._reply_task = self.create_task(self._release_reply())
+            return
+        await self._send_tts(frame)
+
+    async def _release_reply(self) -> None:
+        """Send the collected reply audio to the avatar once the TTS has finished the reply (or it is
+        getting long), so the avatar and the TTS never run on the GPU at the same time."""
+        while self._reply_buf:
+            await asyncio.sleep(0.1)
+            now = time.monotonic()
+            secs = sum(len(f.audio) / 2 / f.sample_rate / f.num_channels for f in self._reply_buf)
+            done = now - self._reply_last > 0.4 and not self.tts_state.reply_pending
+            if done or secs > 25 or now - self._reply_t0 > 20:
+                frames, self._reply_buf = self._reply_buf, []
+                logger.debug(f"Avatar: reply audio {secs:.1f}s ready after {now - self._reply_t0:.1f}s -> avatar")
+                for fr in frames:
+                    await self._send_tts(fr)
+
+    async def _send_tts(self, frame: TTSAudioRawFrame) -> None:
         if self.active and self._route:
             self._sent_bytes = getattr(self, "_sent_bytes", 0) + len(frame.audio)
             if self._sent_bytes == len(frame.audio):
