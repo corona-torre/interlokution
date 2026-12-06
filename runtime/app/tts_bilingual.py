@@ -219,6 +219,7 @@ class BilingualTTSService(TTSService):
         self._reply_start = True       # the greeting is the first reply
         self._natural_warned = False
         self._greeting = True
+        self.prefer_natural = True  # False: the user picked the fast voice for now
         self._text_open = False
         self._in_tts = 0
         self.on_waiting_for_voice = None  # set by the bot: lets the avatar load meanwhile
@@ -351,7 +352,8 @@ class BilingualTTSService(TTSService):
         first = self._reply_start
         if first:
             self._reply_start = False
-            if self._designed:
+            self._use_natural = False
+            if self._designed and self.prefer_natural:
                 self._use_natural = await self._natural_ready()
                 if not self._use_natural and self._greeting:
                     self._use_natural = await self._wait_natural()

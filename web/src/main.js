@@ -12,7 +12,7 @@ const ui = {
   avatarVideo: $("avatarVideo"), avatarPoster: $("avatarPoster"), avatarWait: $("avatarWait"),
   callName: $("callName"), callTime: $("callTime"), captions: $("captions"),
   camPip: $("camPip"), pipOff: $("pipOff"), sidebar: $("sidebar"),
-  btnMic: $("btnMic"), btnDev: $("btnDev"), btnCam: $("btnCam"), btnCc: $("btnCc"), btnChat: $("btnChat"),
+  btnMic: $("btnMic"), btnDev: $("btnDev"), btnCam: $("btnCam"), btnCc: $("btnCc"), btnVoice: $("btnVoice"), btnChat: $("btnChat"),
   connect: $("connect"), hangup: $("hangup"), status: $("status"), error: $("error"),
   transcript: $("transcript"), botAudio: $("botAudio"),
   mResponse: $("mResponse"), mResponseAvg: $("mResponseAvg"), mStt: $("mStt"), mLlm: $("mLlm"), mTts: $("mTts"),
@@ -382,12 +382,13 @@ async function connect() {
       },
     });
 
+    showVoiceMode();
     await client.initDevices();
     if (ui.mic.value) client.updateMic(ui.mic.value);
     await applySpeaker();
 
     await client.connect({
-      webrtcRequestParams: { endpoint: "/api/offer", requestData: { profile: selectedId, memory: memoryMode() } },
+      webrtcRequestParams: { endpoint: "/api/offer", requestData: { profile: selectedId, memory: memoryMode(), voice: voiceMode() } },
     });
 
   } catch (e) {
@@ -404,6 +405,25 @@ async function hangup() {
 
 // ---------- video-call layout ----------
 const current = () => profiles.find((p) => p.id === selectedId);
+
+// Natural designed voice (Qwen3-TTS) or the fast one (Kokoro/Piper): switchable during the call,
+// it applies from her next reply. Remembered in this browser.
+const voiceMode = () => (localStorage.getItem("voiceMode") === "fast" ? "fast" : "natural");
+function showVoiceMode() {
+  const natural = voiceMode() === "natural";
+  ui.btnVoice.hidden = !current()?.natural_voice;
+  ui.btnVoice.classList.toggle("on", natural);
+  ui.btnVoice.dataset.tip = natural
+    ? "Voz natural (clic: voz rápida, responde antes)"
+    : "Voz rápida (clic: voz natural)";
+}
+function toggleVoiceMode() {
+  localStorage.setItem("voiceMode", voiceMode() === "natural" ? "fast" : "natural");
+  showVoiceMode();
+  if (client?.connected) client.sendClientMessage("voice_mode", { natural: voiceMode() === "natural" });
+  showError(voiceMode() === "natural" ? "Voz natural desde su siguiente respuesta" : "Voz rápida desde su siguiente respuesta");
+  setTimeout(() => showError(""), 3000);
+}
 const faceUrl = (p) => (p?.face ? `/api/studio/faces/${p.face}` : "");
 const shortName = (p) => p?.name || (p?.display_name || "Avatar").split("·")[0].trim();
 const roleOf = (p) => (p?.display_name || "").split("·").slice(1).join("·").trim();
@@ -674,6 +694,7 @@ async function init() {
   ui.btnMic.addEventListener("click", () => setMic(!micOn));
   ui.lobbyCam.addEventListener("click", toggleCam);
   ui.btnCam.addEventListener("click", toggleCam);
+  ui.btnVoice.addEventListener("click", toggleVoiceMode);
   ui.btnCc.addEventListener("click", () => {
     ui.btnCc.classList.toggle("on");
     ui.captions.textContent = "";

@@ -13,6 +13,7 @@
         <symbol id="i-mic-off" viewBox="0 0 24 24"><path fill="currentColor" d="M19 11h-2a5 5 0 0 1-.7 2.55l1.45 1.45A6.96 6.96 0 0 0 19 11ZM15 11V5a3 3 0 0 0-5.94-.6L15 10.34V11ZM4.27 3 3 4.27l6 6V11a3 3 0 0 0 4.46 2.62l1.52 1.52A4.98 4.98 0 0 1 7 11H5a7 7 0 0 0 6 6.92V21h2v-3.08a6.9 6.9 0 0 0 3.32-1.33L19.73 20 21 18.73 4.27 3Z"/></symbol>
         <symbol id="i-cam" viewBox="0 0 24 24"><path fill="currentColor" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4Z"/></symbol>
         <symbol id="i-cam-off" viewBox="0 0 24 24"><path fill="currentColor" d="M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.82L21 17.18V6.5ZM3.27 2 2 3.27 4.73 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12c.21 0 .39-.08.55-.18L19.73 21 21 19.73 3.27 2Z"/></symbol>
+        <symbol id="i-voice" viewBox="0 0 24 24"><path fill="currentColor" d="M3 10h2v4H3v-4Zm4-3h2v10H7V7Zm4-4h2v18h-2V3Zm4 5h2v8h-2V8Zm4 2h2v4h-2v-4Z"/></symbol>
         <symbol id="i-cc" viewBox="0 0 24 24"><path fill="currentColor" d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1Zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1Z"/></symbol>
         <symbol id="i-chat" viewBox="0 0 24 24"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2ZM6 9h12v2H6V9Zm8 5H6v-2h8v2Zm4-6H6V6h12v2Z"/></symbol>
         <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" d="M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></symbol>
@@ -24,7 +25,7 @@
 
     <header>
       <h1>Interlokution <span class="phase">Videollamada</span></h1>
-      <nav><b>Llamada</b> · <a href="/studio.html">Estudio</a></nav>
+      <nav><b>Llamada</b> · <a href="/studio.html" target="_blank" rel="noopener" title="Se abre en otra pestaña: la llamada sigue">Estudio ↗</a></nav>
       <span id="status" class="status idle">Desconectado</span>
     </header>
 
@@ -128,6 +129,7 @@
           <button id="btnCam" class="ctl off" data-tip="Encender cámara">
             <svg class="on-i"><use href="#i-cam"/></svg><svg class="off-i"><use href="#i-cam-off"/></svg>
           </button>
+          <button id="btnVoice" class="ctl toggle on" data-tip="Voz natural (clic: voz rápida)" hidden><svg><use href="#i-voice"/></svg></button>
           <button id="btnCc" class="ctl toggle" data-tip="Subtítulos"><svg><use href="#i-cc"/></svg></button>
           <button id="btnChat" class="ctl toggle" data-tip="Conversación y latencia"><svg><use href="#i-chat"/></svg></button>
           <button id="btnDev" class="ctl toggle" data-tip="Dispositivos"><svg><use href="#i-gear"/></svg></button>

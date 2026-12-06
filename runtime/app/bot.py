@@ -123,7 +123,8 @@ def _turn_strategies(profile: Profile) -> UserTurnStrategies:
     )
 
 
-async def run_bot(connection: SmallWebRTCConnection, profile: Profile, fresh: bool = False) -> None:
+async def run_bot(connection: SmallWebRTCConnection, profile: Profile, fresh: bool = False,
+                  natural_voice: bool = True) -> None:
     logger.info(f"Starting call with profile {profile.id} ({'fresh start' if fresh else 'with memory'})")
     started_at = time.time()
     _calls["active"] += 1
@@ -132,13 +133,13 @@ async def run_bot(connection: SmallWebRTCConnection, profile: Profile, fresh: bo
     try:
         # Load Whisper off the event loop (first call after an unload: a few seconds, while ringing).
         await asyncio.to_thread(get_whisper_model)
-        await _run_call(connection, profile, fresh, started_at)
+        await _run_call(connection, profile, fresh, started_at, natural_voice)
     finally:
         _calls["active"] -= 1
         _calls["last_end"] = time.time()
 
 
-async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: bool, started_at: float) -> None:
+async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: bool, started_at: float, natural_voice: bool = True) -> None:
 
     face = f"{config.DATA_DIR}/faces/{profile.face}" if profile.face else None
     with_video = bool(face and config.AVATAR_URL)
@@ -352,6 +353,7 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
         config.AVATAR_URL if with_video else "", face, on_speech_ready=speech_ready, on_notice=notice
     )
     tts.on_waiting_for_voice = avatar.greeting_written
+    tts.prefer_natural = natural_voice  # the page's voice button (natural / fast Kokoro-Piper)
     avatar.tts_state = tts  # natural voice: whole reply synthesized before the avatar animates it
 
     pipeline = Pipeline(
@@ -392,6 +394,10 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
             perception.update(message.data)
         elif message.type == "call_answered":
             await avatar.open_gate()
+        elif message.type == "voice_mode" and isinstance(message.data, dict):
+            tts.prefer_natural = bool(message.data.get("natural"))
+            logger.info(f"Voice switched by the user: {'natural' if tts.prefer_natural else 'fast (Kokoro/Piper)'}"
+                        " from the next reply")
 
     # Silence rescue: when the user stays quiet on their turn, the avatar applies its
     # silence tactic (encourage, offer the start of the sentence, rephrase). Twice at most.

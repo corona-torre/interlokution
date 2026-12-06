@@ -170,7 +170,8 @@ async def offer(body: dict, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=400, detail="Unknown or missing profile")
 
     async def on_connection(connection: SmallWebRTCConnection):
-        background_tasks.add_task(run_bot, connection, profile, data.get("memory") == "fresh")
+        background_tasks.add_task(run_bot, connection, profile, data.get("memory") == "fresh",
+                                  data.get("voice") != "fast")
 
     return await handler.handle_web_request(request=request, webrtc_connection_callback=on_connection)
 

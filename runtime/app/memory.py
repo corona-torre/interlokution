@@ -635,6 +635,12 @@ Transcripción:
 """
 
 
+# Same context as the calls (OLLAMA_CONTEXT_LENGTH): a different num_ctx makes Ollama reload the
+# model bigger (16k: 4.0 GB vs 3.3 GB) right after a call, while the avatar and the voice are still
+# on the card; it overflowed into shared memory and everything crawled. ~18k chars ≈ 5k tokens.
+LLM_CTX = 8192
+
+
 def _ollama_chat(prompt: str, schema: dict | None = None) -> dict:
     """Structured output from the local LLM. Small models in JSON mode sometimes get stuck emitting
     whitespace until the token cap; then retry with another temperature/seed."""
@@ -646,7 +652,7 @@ def _ollama_chat(prompt: str, schema: dict | None = None) -> dict:
             "messages": [{"role": "user", "content": prompt}],
             "format": schema or _CONSOLIDATION_SCHEMA,
             "stream": False,
-            "options": {"temperature": temp, "seed": 7 + attempt, "num_ctx": 16384, "num_predict": 1500},
+            "options": {"temperature": temp, "seed": 7 + attempt, "num_ctx": LLM_CTX, "num_predict": 1500},
         }
         req = urllib.request.Request(
             f"{base}/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
@@ -678,7 +684,7 @@ def _consolidate_sync(episode_id: int, role: str) -> None:
         role=role[:1500],
         open_threads="\n".join(f"{t['id']}: {t['topic']}" for t in threads) or "(ninguno)",
         known_facts="\n".join(f"{x['id']}: {x['attribute']} = {x['value']}" for x in known) or "(ninguno)",
-        transcript=text[-30000:],
+        transcript=text[-18000:],
     )
     t0 = time.time()
     try:
@@ -737,7 +743,7 @@ def _procedures_pass(avatar_id: str, role: str, text: str, episode_id: int) -> N
         role=role[:1200],
         known="\n".join(f"{p['id']}: {p['kind']}: {p['content']}" + (f" [{p['progress']}]" if p["progress"] else "")
                         for p in known) or "(nada)",
-        transcript=text[-20000:],
+        transcript=text[-16000:],
     )
     try:
         out = _ollama_chat(prompt, _PROC_SCHEMA)
