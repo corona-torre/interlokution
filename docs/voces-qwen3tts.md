@@ -35,7 +35,9 @@ flowchart LR
 
 ### Voz natural o voz rápida (botón en la llamada)
 
-En la barra de la llamada, el botón de onda de sonido (solo en avatares con voz natural) cambia entre la **voz natural** y la **voz rápida** (Kokoro/Piper del perfil). Aplica desde su siguiente respuesta y el navegador lo recuerda para las próximas llamadas. La voz rápida responde ~2–4 s antes; úsala si la natural se siente lenta.
+**La voz rápida (Kokoro/Piper del perfil) es la predeterminada.** Con avatar, LLM, Whisper, voz natural y el escritorio de Windows en la misma tarjeta de 12 GB quedaba < 0.5 GB libre, y cualquier pico (otra pestaña de Chrome, una frase larga) desbordaba la memoria y trababa todo. En modo rápido el modelo de voz natural no se carga (y se descarga si estaba cargado): la llamada usa ~10.7 GB y responde ~2–3 s después de que terminas de hablar.
+
+En la barra de la llamada, el botón de onda de sonido (solo en avatares con voz natural) cambia a la **voz natural**: aplica desde su siguiente respuesta (mientras carga, ~30 s, sigue la rápida) y el navegador lo recuerda. Al volver a la rápida, la voz natural se descarga y libera la GPU.
 
 ### Orden de carga y memoria de video (12 GB)
 

@@ -159,6 +159,16 @@ async def preload() -> dict:
     return {"state": S["state"], "ready": S["state"] == "ready"}
 
 
+@app.post("/unload")
+async def unload() -> dict:
+    """The user chose the fast voice: free the GPU now (the process exits; Docker restarts it empty)."""
+    if S["busy"] or S["state"] == "unloaded":
+        return {"state": S["state"], "unloading": False}
+    logger.info("Fast voice chosen: unloading the voice model (freeing GPU memory)")
+    asyncio.get_running_loop().call_later(0.3, os._exit, 0)
+    return {"state": S["state"], "unloading": True}
+
+
 def _speak(vid: str, text: str, lang: str) -> tuple[np.ndarray, int]:
     with _gpu:
         S["busy"] = True

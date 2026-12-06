@@ -22,7 +22,7 @@ from app.bot import get_whisper_model, run_bot
 from app import memory
 from app.profiles import load_all
 from app.studio import router as studio_router
-from app.natural_voice import warm_voice
+from app.natural_voice import release_voice, warm_voice
 from app.tts_bilingual import preload as preload_tts
 
 profiles = load_all(config.PROFILES_DIR)
@@ -126,8 +126,11 @@ async def voice_status():
 async def avatar_preload(body: dict):
     """Lobby opened / contact chosen: warm the avatar up before the user presses "Llamar"."""
     p0 = profiles.get(str(body.get("profile", "")))
-    if p0 and p0.designed_voice:
+    # The fast voice (Kokoro/Piper) is the default; the natural one only loads when chosen.
+    if p0 and p0.designed_voice and body.get("voice") == "natural":
         warm_voice()
+    elif body.get("voice") == "fast":
+        release_voice()
     if not config.AVATAR_URL:
         return {"enabled": False}
     p = profiles.get(str(body.get("profile", "")))

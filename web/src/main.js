@@ -408,7 +408,7 @@ const current = () => profiles.find((p) => p.id === selectedId);
 
 // Natural designed voice (Qwen3-TTS) or the fast one (Kokoro/Piper): switchable during the call,
 // it applies from her next reply. Remembered in this browser.
-const voiceMode = () => (localStorage.getItem("voiceMode") === "fast" ? "fast" : "natural");
+const voiceMode = () => (localStorage.getItem("voiceMode") === "natural" ? "natural" : "fast"); // fast by default
 function showVoiceMode() {
   const natural = voiceMode() === "natural";
   ui.btnVoice.hidden = !current()?.natural_voice;
@@ -492,7 +492,7 @@ async function preload(id) {
     await fetch("/api/avatar/preload", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile: id }),
+      body: JSON.stringify({ profile: id, voice: voiceMode() }),
     });
   } catch {}
   checkAvatar();
@@ -650,7 +650,8 @@ async function checkAvatar() {
       : st.state === "unloaded"
         ? "Video en reposo: se prepara al elegir un contacto"
         : "Preparando el video… (puedes llamar, sonará un poco más)";
-  if (p.natural_voice) {
+  if (p.natural_voice && voiceMode() === "fast") box.textContent += " · voz rápida";
+  else if (p.natural_voice) {
     let v = { enabled: false };
     try {
       v = await (await fetch("/api/voice/status")).json();

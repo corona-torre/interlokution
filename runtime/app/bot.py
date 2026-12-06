@@ -35,6 +35,7 @@ from pipecat.workers.runner import WorkerRunner
 from app import config
 from app import memory
 from app.clock import greeting_cue, now_block
+from app.natural_voice import release_voice, warm_voice
 from app import websearch
 from app.guard import ConversationGuard, HangupWatcher, RepeatFilter, guard_note, hangup_request, speed_request
 from app.avatar import AvatarBridge
@@ -354,6 +355,8 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
     )
     tts.on_waiting_for_voice = avatar.greeting_written
     tts.prefer_natural = natural_voice  # the page's voice button (natural / fast Kokoro-Piper)
+    if not natural_voice:
+        release_voice()  # fast voice: keep the GPU margin for the avatar and the LLM
     avatar.tts_state = tts  # natural voice: whole reply synthesized before the avatar animates it
 
     pipeline = Pipeline(
@@ -396,6 +399,7 @@ async def _run_call(connection: SmallWebRTCConnection, profile: Profile, fresh: 
             await avatar.open_gate()
         elif message.type == "voice_mode" and isinstance(message.data, dict):
             tts.prefer_natural = bool(message.data.get("natural"))
+            (warm_voice if tts.prefer_natural else release_voice)()
             logger.info(f"Voice switched by the user: {'natural' if tts.prefer_natural else 'fast (Kokoro/Piper)'}"
                         " from the next reply")
 

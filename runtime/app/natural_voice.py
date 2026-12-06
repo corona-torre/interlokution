@@ -44,6 +44,24 @@ async def _warm() -> None:
         logger.warning(f"Natural voice preload failed: {e}")
 
 
+def release_voice() -> None:
+    """The fast voice was chosen: free the voice model's GPU memory (the avatar needs the margin)."""
+    global _task
+    if not config.TTS_URL:
+        return
+    if _task and not _task.done():
+        _task.cancel()
+    _task = None
+
+    async def _go() -> None:
+        try:
+            await asyncio.to_thread(_post, config.TTS_URL.rstrip("/") + "/unload")
+        except Exception:
+            pass  # already unloaded / restarting
+
+    asyncio.get_running_loop().create_task(_go())
+
+
 def warm_voice() -> None:
     """Start (once) loading the voice model after the avatar."""
     global _task

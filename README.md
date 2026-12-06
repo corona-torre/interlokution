@@ -39,7 +39,7 @@ Documentación adicional: [perfiles (formato YAML)](docs/perfiles.md) · [API HT
 | Función | Descripción |
 | --- | --- |
 | **Videollamada con avatar animado** | Rostro fotorrealista a 25 fps con labios sincronizados, parpadeo y movimiento natural de cabeza (FlashHead Lite), afinado con restauración facial (GFPGAN). |
-| **Voz natural y única por avatar** | Cada avatar tiene su propia voz diseñada a partir de una descripción (edad, origen, timbre, personalidad) con Qwen3-TTS; la misma voz habla español e inglés. Si el servicio de voz no está disponible, habla con Kokoro/Piper. Un botón en la llamada cambia a la voz rápida (Kokoro/Piper) cuando quieras. |
+| **Voz natural y única por avatar** | Cada avatar tiene su propia voz diseñada a partir de una descripción (edad, origen, timbre, personalidad) con Qwen3-TTS; la misma voz habla español e inglés. Si el servicio de voz no está disponible, habla con Kokoro/Piper. Por defecto se usa la voz rápida (Kokoro/Piper) para dejar margen en la tarjeta de 12 GB; un botón en la llamada activa la voz natural. |
 | **Conversación por voz natural** | Detecta cuándo terminaste de hablar, te puede interrumpir y tú a él (*barge-in*), cambia solo entre español e inglés. |
 | **Avatares de rol para entrenar** | Cada avatar es un perfil con identidad ficticia, conocimientos, método de enseñanza, tácticas, límites y estilo. |
 | **Estudio web** | Crea y edita avatares desde el navegador con plantillas, diseña su voz describiéndola, prueba voces y genera rostros ficticios con IA. |
